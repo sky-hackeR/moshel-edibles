@@ -16,65 +16,85 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — RECIPES & BILL OF MATERIALS (BOM) GUIDE');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_GUIDE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — RECIPES & FORMULAS GUIDE', 'How to define product recipes and ingredient quantities');
 
-        $sheet->setCellValue('A3', '1. WORKBOOK STRUCTURE');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applyNoticeBox(
+            $sheet,
+            'A3:E3',
+            'IMPORTANT: One product recipe can span multiple rows (one row per ingredient). Re-uploading a product\'s recipe replaces its ingredient list with the new formula.',
+            'info'
+        );
+
+        ExcelStyleHelper::applySectionHeader($sheet, 'A5:E5', '1. WORKSHEET OVERVIEW');
 
         $structureInfo = [
-            'Sheet 1: Instructions & Rules — This guide on configuring recipe formulas and BOM.',
-            'Sheet 2: Products Reference — Live catalog of products and their current recipe status.',
-            'Sheet 3: Ingredients Reference — Master ingredients lookup with exact names and base units.',
-            'Sheet 4: Data Entry — The recipe formulation sheet. Define ingredients per product yield.',
+            ['Instructions & Rules', 'This guide explaining how product formulas and ingredient lists are structured.'],
+            ['Products Reference', 'Read-only list of active products and whether they already have a recipe.'],
+            ['Ingredients Reference', 'Read-only list of active ingredients, stock balances, and base units.'],
+            ['Data Entry', 'Your recipe sheet. Define each ingredient and quantity needed per product yield.'],
         ];
-        foreach ($structureInfo as $i => $text) {
-            $sheet->setCellValue('A' . (4 + $i), '• ' . $text);
+        foreach ($structureInfo as $i => $row) {
+            $r = 6 + $i;
+            $sheet->setCellValue("A{$r}", $row[0]);
+            $sheet->setCellValue("B{$r}", $row[1]);
+            $sheet->mergeCells("B{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setBold(true)->setSize(10);
+            $sheet->getStyle("B{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        $sheet->setCellValue('A9', '2. COLUMN DEFINITIONS (DATA ENTRY SHEET)');
-        $sheet->getStyle('A9')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A11:E11', '2. DATA ENTRY COLUMNS');
 
-        $sheet->setCellValue('A11', 'Column');
-        $sheet->setCellValue('B11', 'Field Name');
-        $sheet->setCellValue('C11', 'Required?');
-        $sheet->setCellValue('D11', 'Allowed Values');
-        $sheet->setCellValue('E11', 'Description & Formulation Logic');
-        ExcelStyleHelper::applyHeaderStyle($sheet, 'A11:E11');
+        $sheet->fromArray(['Column', 'Field Name', 'Required?', 'Allowed Values', 'How It Works'], null, 'A12');
+        ExcelStyleHelper::applyHeaderStyle($sheet, 'A12:E12');
 
         $columns = [
-            ['A', 'product_name_or_id', 'REQUIRED', 'Exact Name or ID from Sheet 2', 'The finished good product that this recipe produces.'],
-            ['B', 'recipe_name', 'REQUIRED', 'Text', 'The name or batch description (e.g., "Standard Formula - 1 Batch").'],
-            ['C', 'ingredient_name_or_id', 'REQUIRED', 'Exact Name or ID from Sheet 3', 'The raw material ingredient consumed.'],
-            ['D', 'unit_symbol', 'REQUIRED', 'Valid Unit Symbol (e.g., g, ml, pcs)', 'Measurement unit used in the recipe.'],
-            ['E', 'quantity', 'REQUIRED', 'Positive Number > 0', 'The exact quantity consumed for this product yield.'],
-            ['F', 'recipe_notes', 'Optional', 'Text', 'Preparation instructions, baking notes, or mixing steps.'],
+            ['A', 'product_name_or_id', 'REQUIRED', 'Name or Ref from Sheet 2', 'The finished product that this recipe produces.'],
+            ['B', 'recipe_name', 'REQUIRED', 'Text', 'Formula name or batch description (e.g., "Standard Formula").'],
+            ['C', 'ingredient_name_or_id', 'REQUIRED', 'Name or Ref from Sheet 3', 'The raw ingredient used in this recipe.'],
+            ['D', 'unit_symbol', 'REQUIRED', 'Valid Unit (g, ml, pcs, kg)', 'Measurement unit used for this ingredient in the recipe.'],
+            ['E', 'quantity', 'REQUIRED', 'Number > 0', 'Exact quantity of this ingredient required per unit yield.'],
+            ['F', 'recipe_notes', 'Optional', 'Text', 'Preparation notes, baking temperatures, or mixing steps.'],
         ];
 
         foreach ($columns as $idx => $row) {
-            $rowNum = 12 + $idx;
-            $sheet->setCellValue("A{$rowNum}", $row[0]);
-            $sheet->setCellValue("B{$rowNum}", $row[1]);
-            $sheet->setCellValue("C{$rowNum}", $row[2]);
-            $sheet->setCellValue("D{$rowNum}", $row[3]);
-            $sheet->setCellValue("E{$rowNum}", $row[4]);
+            $rowNum = 13 + $idx;
+            $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
+        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 18, 'A', 'E', true);
+        for ($r = 13; $r <= 18; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(24);
+            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
+        }
 
-        $sheet->setCellValue('A20', '3. MULTI-INGREDIENT GROUPING LOGIC');
-        $sheet->getStyle('A20')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A20:E20', '3. GROUPING & PRODUCTION RULES');
 
         $rules = [
-            '1. One Product = Multiple Rows: To define a recipe with 5 ingredients, enter 5 rows with the SAME product_name_or_id.',
-            '2. Formula Overwrite: When re-importing a recipe for a product that already has one, the system automatically replaces the old ingredient list with the new formula.',
-            '3. Production Consumption: Once imported, entering a production run in Moshel will automatically deduct these exact quantities from raw inventory.',
+            '• Multiple Rows per Product: To define a recipe with 5 ingredients, enter 5 rows with the same product_name_or_id.',
+            '• Production Deduction: When a production batch is recorded, the system automatically deducts these ingredient quantities from stock.',
+            '• Sample Row: Replace or remove the sample placeholder row if no recipes exist yet.',
         ];
 
         foreach ($rules as $i => $rule) {
-            $sheet->setCellValue('A' . (21 + $i), $rule);
+            $r = 21 + $i;
+            $sheet->setCellValue("A{$r}", $rule);
+            $sheet->mergeCells("A{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
-        $sheet->getColumnDimension('E')->setWidth(45);
+        $sheet->getColumnDimension('A')->setWidth(18);
+        $sheet->getColumnDimension('B')->setWidth(24);
+        $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('D')->setWidth(26);
+        $sheet->getColumnDimension('E')->setWidth(56);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

@@ -23,7 +23,7 @@ class SalesItemizedBreakdownSheet implements FromCollection, WithTitle, WithHead
         return [
             'Sale Reference',
             'Sale Date',
-            'Product ID',
+            'Product Ref',
             'Product Name',
             'Unit Sold',
             'Quantity Sold',
@@ -34,7 +34,7 @@ class SalesItemizedBreakdownSheet implements FromCollection, WithTitle, WithHead
 
     public function collection()
     {
-        return SaleItem::with(['sale', 'product'])->latest('created_at')->get();
+        return SaleItem::with(['sale', 'product'])->latest('created_at')->latest('id')->get();
     }
 
     public function map($item): array
@@ -53,13 +53,23 @@ class SalesItemizedBreakdownSheet implements FromCollection, WithTitle, WithHead
 
     public function styles(Worksheet $sheet)
     {
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A1:H1', ExcelStyleHelper::COLOR_HEADER_BG);
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'H');
 
-        $lastRow = $sheet->getHighestRow();
+        $lastRow = max(1, $sheet->getHighestRow());
         if ($lastRow > 1) {
-            $sheet->getStyle("G2:H{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
+            ExcelStyleHelper::applyDataTableStyle($sheet, 2, $lastRow, 'A', 'H', true);
+            $sheet->getStyle("B2:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("E2:E{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "F2:F{$lastRow}", 2);
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "G2:H{$lastRow}");
         }
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:H{$lastRow}");
+        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'H');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 1);
+        $sheet->getProtection()->setSheet(true);
 
         return [];
     }

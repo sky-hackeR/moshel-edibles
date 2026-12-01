@@ -30,9 +30,9 @@ class OpeningStockDataEntrySheet implements WithTitle, WithHeadings, WithStyles
 
     public function styles(Worksheet $sheet)
     {
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_ENTRY);
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A1:E1', ExcelStyleHelper::COLOR_HEADER_BG);
 
-        // Pre-populate with items to audit
         $rowNum = 2;
         $products = Product::where('is_active', true)->orderBy('name', 'asc')->get();
         foreach ($products as $p) {
@@ -54,7 +54,22 @@ class OpeningStockDataEntrySheet implements WithTitle, WithHeadings, WithStyles
             $rowNum++;
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
+        $lastRow = max(2, $rowNum - 1);
+        ExcelStyleHelper::applyDataTableStyle($sheet, 2, $lastRow, 'A', 'E', true);
+        $sheet->getStyle("A2:A{$lastRow}")->getAlignment()->setHorizontal('center');
+        ExcelStyleHelper::applyNumberFormat($sheet, "C2:C{$lastRow}", 2);
+        ExcelStyleHelper::applyCurrencyFormat($sheet, "D2:D{$lastRow}");
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:E{$lastRow}");
+        $sheet->getColumnDimension('A')->setWidth(15);
+        $sheet->getColumnDimension('B')->setWidth(32);
+        $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('D')->setWidth(18);
+        $sheet->getColumnDimension('E')->setWidth(30);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 1);
+
         return [];
     }
 }

@@ -30,9 +30,9 @@ class RecipeDataEntrySheet implements WithTitle, WithHeadings, WithStyles
 
     public function styles(Worksheet $sheet)
     {
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_ENTRY);
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A1:F1', ExcelStyleHelper::COLOR_HEADER_BG);
 
-        // Pre-populate with current recipe definitions
         $recipes = Recipe::with(['product', 'items.ingredient', 'items.unit'])->get();
         $rowNum = 2;
 
@@ -49,18 +49,33 @@ class RecipeDataEntrySheet implements WithTitle, WithHeadings, WithStyles
                     $rowNum++;
                 }
             }
+            $lastRow = max($rowNum + 25, 60);
         } else {
-            // Sample row
             $sheet->setCellValue('A2', 'Family Loaf 800g');
             $sheet->setCellValue('B2', 'Family Loaf Standard Yield');
             $sheet->setCellValue('C2', 'Wheat Flour');
             $sheet->setCellValue('D2', 'g');
             $sheet->setCellValue('E2', 500);
             $sheet->setCellValue('F2', 'Base flour per loaf');
-            $sheet->getStyle('A2:F2')->getFont()->setItalic(true)->getColor()->setRGB('64748B');
+            $sheet->getStyle('A2:F2')->getFont()->setItalic(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
+            $lastRow = 60;
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
+        ExcelStyleHelper::applyDataTableStyle($sheet, 2, $lastRow, 'A', 'F', true);
+        $sheet->getStyle("D2:D{$lastRow}")->getAlignment()->setHorizontal('center');
+        ExcelStyleHelper::applyNumberFormat($sheet, "E2:E{$lastRow}", 3);
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:F{$lastRow}");
+        $sheet->getColumnDimension('A')->setWidth(26);
+        $sheet->getColumnDimension('B')->setWidth(28);
+        $sheet->getColumnDimension('C')->setWidth(26);
+        $sheet->getColumnDimension('D')->setWidth(14);
+        $sheet->getColumnDimension('E')->setWidth(14);
+        $sheet->getColumnDimension('F')->setWidth(36);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 1);
+
         return [];
     }
 }

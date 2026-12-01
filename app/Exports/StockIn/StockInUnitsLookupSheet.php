@@ -17,13 +17,14 @@ class StockInUnitsLookupSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ALLOWED PURCHASE UNITS', 'Use these symbols in Data Entry');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ALLOWED PURCHASE UNITS', 'Use these exact symbols in Data Entry');
 
         $headers = [
-            'Unit ID',
+            'Ref',
             'Unit Name',
             'Symbol (Exact)',
-            'Base Multiplier Factor',
+            'Base Multiplier',
             'Base Unit',
         ];
 
@@ -45,7 +46,20 @@ class StockInUnitsLookupSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 4) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 4, $lastRow, 'A', 'E', true);
+            $sheet->getStyle("A4:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C4:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("E4:E{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "D4:D{$lastRow}", 2);
+        }
+
+        $sheet->freezePane('A4');
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
+        ExcelStyleHelper::configurePrintSetup($sheet, false, 3);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

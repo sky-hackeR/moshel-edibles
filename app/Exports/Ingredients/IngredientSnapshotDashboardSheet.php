@@ -17,59 +17,40 @@ class IngredientSnapshotDashboardSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:H1', 'MOSHEL ERP — INGREDIENTS REAL-TIME INVENTORY SNAPSHOT', 'As of ' . now()->format('d M Y H:i:s'));
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_SNAPSHOT);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:H1', 'MOSHEL ERP — CURRENT INGREDIENTS & STOCK OVERVIEW', 'As of ' . now()->format('d M Y H:i'));
 
-        $ingredients = Ingredient::with(['baseUnit', 'inventory'])->get();
+        $ingredients = Ingredient::with(['baseUnit', 'inventory'])->orderBy('name', 'asc')->get();
 
-        $totalCount    = $ingredients->count();
-        $activeCount   = $ingredients->where('is_active', true)->count();
+        $totalCount     = $ingredients->count();
+        $activeCount    = $ingredients->where('is_active', true)->count();
         $totalValuation = 0;
-        $lowStockCount = 0;
+        $lowStockCount  = 0;
 
         foreach ($ingredients as $ing) {
-            $qty = $ing->inventory->quantity ?? 0;
-            $avgCost = $ing->inventory->average_cost ?? 0;
+            $qty     = (float) ($ing->inventory->quantity ?? 0);
+            $avgCost = (float) ($ing->inventory->average_cost ?? 0);
             $totalValuation += ($qty * $avgCost);
-            $reorder = $ing->effective_reorder_level;
+            $reorder = (float) $ing->effective_reorder_level;
             if ($qty <= $reorder) {
                 $lowStockCount++;
             }
         }
 
-        // Metric Summary Cards
-        $sheet->setCellValue('A3', 'Total Ingredients');
-        $sheet->setCellValue('A4', $totalCount);
-        $sheet->setCellValue('C3', 'Active Items');
-        $sheet->setCellValue('C4', $activeCount);
-        $sheet->setCellValue('E3', 'Low Stock / Alert');
-        $sheet->setCellValue('E4', $lowStockCount);
-        $sheet->setCellValue('G3', 'Total Stock Valuation (₦)');
-        $sheet->setCellValue('G4', number_format($totalValuation, 2));
+        ExcelStyleHelper::applyKpiCard($sheet, 'A', 'B', 3, 4, 'Total Ingredients', $totalCount, ExcelStyleHelper::COLOR_PRIMARY_NAVY);
+        ExcelStyleHelper::applyKpiCard($sheet, 'C', 'D', 3, 4, 'Active Items', $activeCount, ExcelStyleHelper::COLOR_ACCENT_GREEN);
+        ExcelStyleHelper::applyKpiCard($sheet, 'E', 'F', 3, 4, 'Low Stock Alerts', $lowStockCount, $lowStockCount > 0 ? ExcelStyleHelper::COLOR_ACCENT_AMBER : ExcelStyleHelper::COLOR_ACCENT_GREEN);
+        ExcelStyleHelper::applyKpiCard($sheet, 'G', 'H', 3, 4, 'Total Stock Value', '₦' . number_format($totalValuation, 2), ExcelStyleHelper::COLOR_ACCENT_BLUE);
 
-        foreach (['A', 'C', 'E', 'G'] as $col) {
-            $nextCol = chr(ord($col) + 1);
-            $sheet->mergeCells("{$col}3:{$nextCol}3");
-            $sheet->mergeCells("{$col}4:{$nextCol}4");
-            $sheet->getStyle("{$col}3:{$nextCol}3")->applyFromArray([
-                'font' => ['bold' => true, 'size' => 9, 'color' => ['rgb' => '64748B']],
-                'alignment' => ['horizontal' => 'center'],
-            ]);
-            $sheet->getStyle("{$col}4:{$nextCol}4")->applyFromArray([
-                'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
-                'alignment' => ['horizontal' => 'center'],
-            ]);
-        }
-
-        // Table Header
         $headers = [
-            'ID',
+            'Ref',
             'Ingredient Name',
             'Base Unit',
-            'Current Stock (Base)',
+            'Current Stock',
             'Average Unit Cost (₦)',
-            'Total Valuation (₦)',
+            'Total Value (₦)',
             'Reorder Level',
-            'Stock Health Status',
+            'Stock Health',
         ];
 
         $sheet->fromArray($headers, null, 'A6');
@@ -77,9 +58,9 @@ class IngredientSnapshotDashboardSheet implements WithTitle, WithStyles
 
         $rowNum = 7;
         foreach ($ingredients as $ing) {
-            $qty = (float) ($ing->inventory->quantity ?? 0);
+            $qty     = (float) ($ing->inventory->quantity ?? 0);
             $avgCost = (float) ($ing->inventory->average_cost ?? 0);
-            $val = $qty * $avgCost;
+            $val     = $qty * $avgCost;
             $reorder = (float) $ing->effective_reorder_level;
 
             $status = 'NORMAL';
@@ -98,21 +79,39 @@ class IngredientSnapshotDashboardSheet implements WithTitle, WithStyles
             $sheet->setCellValue("G{$rowNum}", $reorder);
             $sheet->setCellValue("H{$rowNum}", $status);
 
-            // Conditional formatting color for status
-            if ($status === 'OUT OF STOCK') {
-                $sheet->getStyle("H{$rowNum}")->getFont()->getColor()->setRGB('DC2626');
-                $sheet->getStyle("H{$rowNum}")->getFont()->setBold(true);
-            } elseif ($status === 'LOW STOCK WARNING') {
-                $sheet->getStyle("H{$rowNum}")->getFont()->getColor()->setRGB('D97706');
-                $sheet->getStyle("H{$rowNum}")->getFont()->setBold(true);
-            } else {
-                $sheet->getStyle("H{$rowNum}")->getFont()->getColor()->setRGB('059669');
-            }
-
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 7) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 7, $lastRow, 'A', 'H', true);
+            $sheet->getStyle("A7:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C7:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("H7:H{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "D7:D{$lastRow}", 2);
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "E7:F{$lastRow}");
+            ExcelStyleHelper::applyNumberFormat($sheet, "G7:G{$lastRow}", 2);
+
+            for ($r = 7; $r <= $lastRow; $r++) {
+                $status = $sheet->getCell("H{$r}")->getValue();
+                if ($status === 'OUT OF STOCK') {
+                    $sheet->getStyle("H{$r}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_ACCENT_RED);
+                    $sheet->getStyle("H{$r}")->getFont()->setBold(true);
+                } elseif ($status === 'LOW STOCK WARNING') {
+                    $sheet->getStyle("H{$r}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_ACCENT_AMBER);
+                    $sheet->getStyle("H{$r}")->getFont()->setBold(true);
+                } else {
+                    $sheet->getStyle("H{$r}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_ACCENT_GREEN);
+                }
+            }
+        }
+
+        $sheet->freezePane('A7');
+        $sheet->setAutoFilter("A6:H" . max(7, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'H');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 6);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

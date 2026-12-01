@@ -49,13 +49,27 @@ class CustomerDataEntrySheet implements FromCollection, WithTitle, WithHeadings,
 
     public function styles(Worksheet $sheet)
     {
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_ENTRY);
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A1:F1', ExcelStyleHelper::COLOR_HEADER_BG);
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
 
-        $lastRow = $sheet->getHighestRow();
-        if ($lastRow > 1) {
-            $sheet->getStyle("A2:A{$lastRow}")->getFont()->getColor()->setRGB('64748B');
-        }
+        $lastRow = max(1, $sheet->getHighestRow());
+        $templateMaxRow = max($lastRow + 30, 80);
+
+        ExcelStyleHelper::applyDataTableStyle($sheet, 2, $templateMaxRow, 'A', 'F', true);
+        $sheet->getStyle("A2:A{$templateMaxRow}")->getAlignment()->setHorizontal('center');
+        $sheet->getStyle("A2:A{$templateMaxRow}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
+        $sheet->getStyle("F2:F{$templateMaxRow}")->getAlignment()->setHorizontal('center');
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:F{$templateMaxRow}");
+        $sheet->getColumnDimension('A')->setWidth(10);
+        $sheet->getColumnDimension('B')->setWidth(26);
+        $sheet->getColumnDimension('C')->setWidth(30);
+        $sheet->getColumnDimension('D')->setWidth(18);
+        $sheet->getColumnDimension('E')->setWidth(34);
+        $sheet->getColumnDimension('F')->setWidth(14);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 1);
 
         return [];
     }

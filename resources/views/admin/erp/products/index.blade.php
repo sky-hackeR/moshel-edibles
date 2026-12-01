@@ -317,12 +317,15 @@
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkProductsModal',
     'title' => 'Products & Finished Goods',
+    'subtitle' => 'Manage retail product names, sales units, and pricing in bulk',
+    'icon' => 'bx-package',
+    'accent' => '#2563EB',
     'downloadRoute' => route('admin.excel.products.download'),
     'uploadRoute' => route('admin.excel.products.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Pricing validations, required fields, and catalog rules.',
-        'Live DB Snapshot' => 'Live catalog listing with selling prices, recipes, and stock on hand.',
-        'Data Entry' => 'Active upload sheet for bulk adding or updating retail products.',
+        'Instructions & Rules' => 'Pricing rules, required fields, and catalogue guidelines.',
+        'Current Catalog Overview' => 'Read-only product listing with selling prices, recipes, and stock.',
+        'Data Entry' => 'Active sheet for adding new products or updating prices.',
     ]
 ])
 

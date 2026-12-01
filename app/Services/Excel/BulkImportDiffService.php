@@ -11,6 +11,7 @@ use App\Models\RecipeItem;
 use App\Models\StockIn;
 use App\Models\Unit;
 use Carbon\Carbon;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
@@ -56,15 +57,15 @@ class BulkImportDiffService
         $headerRow = array_shift($rawRows);
         $headers = [];
         foreach ($headerRow as $col => $name) {
-            $cleaned = strtolower(trim((string) $name));
+            $cleaned = Str::slug(trim((string) $name), '_');
             if (!empty($cleaned)) {
                 $headers[$col] = $cleaned;
             }
         }
 
         $formatted = [];
-        foreach ($rawRows as $row) {
-            $rowItem = [];
+        foreach ($rawRows as $excelRowNum => $row) {
+            $rowItem = ['_excel_row' => $excelRowNum];
             $hasData = false;
             foreach ($headers as $col => $key) {
                 $val = isset($row[$col]) ? trim((string) $row[$col]) : '';
@@ -260,94 +261,517 @@ class BulkImportDiffService
     }
 
     // =========================================================================
-    // 2. INGREDIENTS DIFF ANALYSIS
+    // 2. INGREDIENTS DIFF ANALYSIS (PILOT: FUZZY DUPLICATE & UX ENGINE)
     // =========================================================================
     protected function analyzeIngredients(array $rows): array
     {
-        $ingredientsByName = Ingredient::all()->keyBy(fn($i) => strtolower(trim($i->name)));
-        $ingredientsById   = Ingredient::all()->keyBy('id');
-        $unitsBySymbol     = Unit::all()->keyBy(fn($u) => strtolower(trim($u->symbol)));
+        $allIngredients = Ingredient::withTrashed()
+            ->with(['baseUnit', 'inventory', 'recipeItems'])
+            ->get();
 
-        $items = [];
-        $summary = ['total' => 0, 'create' => 0, 'update' => 0, 'unchanged' => 0, 'error' => 0];
+        $activeIngredients = $allIngredients->whereNull('deleted_at');
+        $ingredientsByName = $activeIngredients->keyBy(fn($i) => $this->normalizeIngredientName($i->name));
+        $ingredientsById   = $allIngredients->keyBy('id');
 
-        foreach ($rows as $row) {
-            $name = trim($row['ingredient_name'] ?? '');
-            if (empty($name)) {
+        $unitsBySymbol = Unit::all()->keyBy(fn($u) => strtolower(trim($u->symbol)));
+        $unitsByName   = Unit::all()->keyBy(fn($u) => strtolower(trim($u->name)));
+
+        $items     = [];
+        $summary   = [
+            'total'           => 0,
+            'create'          => 0,
+            'update'          => 0,
+            'delete_eligible' => 0,
+            'delete_blocked'  => 0,
+            'unchanged'       => 0,
+            'duplicate'       => 0,
+            'omitted'         => 0,
+            'error'           => 0,
+        ];
+        $seenDbIds = [];
+        $evaluator = new IngredientDeletionEvaluator();
+
+        // Pre-scan normalized names and internal IDs to detect in-sheet duplicates/conflicts
+        $nameOccurrences = [];
+        $idOccurrences   = [];
+        foreach ($rows as $rowIndex => $row) {
+            $excelRow = (int) ($row['_excel_row'] ?? ($rowIndex + 2));
+            $rawName  = trim((string) ($row['ingredient_name'] ?? ''));
+            $rawId    = trim((string) ($row['internal_id'] ?? $row['id'] ?? ''));
+
+            if ($rawName !== '') {
+                $norm = $this->normalizeIngredientName($rawName);
+                if ($norm !== '') {
+                    $nameOccurrences[$norm][] = $excelRow;
+                }
+            }
+            if (is_numeric($rawId) && (int) $rawId > 0) {
+                $idOccurrences[(int) $rawId][] = $excelRow;
+            }
+        }
+
+        foreach ($rows as $rowIndex => $row) {
+            $excelRow     = (int) ($row['_excel_row'] ?? ($rowIndex + 2));
+            $rawAction    = strtoupper(trim((string) ($row['action'] ?? '')));
+            $name         = trim((string) ($row['ingredient_name'] ?? ''));
+            $rawUnit      = trim((string) ($row['base_unit'] ?? $row['base_unit_symbol'] ?? ''));
+            $rawReorder   = str_replace(',', '', trim((string) ($row['reorder_level'] ?? '')));
+            $rawStatus    = trim((string) ($row['status'] ?? $row['is_active'] ?? ''));
+            $rawStockInfo = trim((string) ($row['current_stock_info'] ?? ''));
+            $idRaw        = trim((string) ($row['internal_id'] ?? $row['id'] ?? ''));
+            $id           = is_numeric($idRaw) && (int) $idRaw > 0 ? (int) $idRaw : null;
+
+            // Skip completely blank rows
+            if ($rawAction === '' && $name === '' && $rawUnit === '' && $rawReorder === '' && $rawStatus === '' && $rawStockInfo === '' && $id === null) {
                 continue;
             }
+
             $summary['total']++;
 
-            $id = !empty($row['id']) ? (int) $row['id'] : null;
-            $symbol = strtolower(trim($row['base_unit_symbol'] ?? ''));
-            $unit = $unitsBySymbol->get($symbol);
-            if (!$unit) {
-                $unit = Unit::whereRaw('LOWER(name) = ?', [$symbol])->first();
-            }
-
-            if (!$unit) {
+            // Validate Action column if provided
+            if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP'], true)) {
                 $summary['error']++;
                 $items[] = [
-                    'identifier' => $name,
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name !== '' ? $name : "Row {$excelRow}",
                     'action'     => 'error',
-                    'error'      => "Unit symbol '{$row['base_unit_symbol']}' not recognized in units table.",
+                    'error'      => "Unsupported Action '{$rawAction}' in Action column. Allowed: NEW, UPDATE, DELETE, KEEP.",
                     'diffs'      => [],
-                    'details'    => 'Invalid measurement unit',
+                    'details'    => 'Correct the Action dropdown on Row ' . $excelRow,
                 ];
                 continue;
             }
 
-            $reorder = isset($row['reorder_level']) && is_numeric($row['reorder_level']) ? (float) $row['reorder_level'] : null;
-            $rawActive = $row['is_active'] ?? 1;
-            $isActive = in_array(strtolower((string) $rawActive), ['1', 'true', 'yes', 'y', 'active'], true);
+            if ($name === '' && $rawAction !== 'DELETE') {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => "Row {$excelRow}",
+                    'action'     => 'error',
+                    'error'      => 'Ingredient Name is required.',
+                    'diffs'      => [],
+                    'details'    => "Missing name on Excel row {$excelRow}",
+                ];
+                continue;
+            }
 
-            $ingredient = $id ? $ingredientsById->get($id) : $ingredientsByName->get(strtolower($name));
+            // Check conflicting Internal IDs in sheet
+            if ($id !== null && count($idOccurrences[$id] ?? []) > 1) {
+                $otherIdRows = array_values(array_filter($idOccurrences[$id], fn($r) => $r !== $excelRow));
+                $otherRowsStr = implode(', ', array_map(fn($r) => "Row {$r}", $otherIdRows));
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name !== '' ? $name : "ID #{$id}",
+                    'action'     => 'error',
+                    'error'      => "Conflicting actions: Internal ID #{$id} appears on multiple rows ({$otherRowsStr}).",
+                    'diffs'      => [],
+                    'details'    => 'Remove or fix the duplicate row in your workbook.',
+                ];
+                continue;
+            }
 
-            $diffs = [];
+            // Validate Internal ID if present
+            $normName   = $name !== '' ? $this->normalizeIngredientName($name) : '';
+            $ingredient = null;
+            if ($id !== null) {
+                $ingredient = $ingredientsById->get($id);
+                if (!$ingredient) {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : "ID #{$id}",
+                        'action'     => 'error',
+                        'error'      => "Internal ID #{$id} no longer exists in the database.",
+                        'diffs'      => [],
+                        'details'    => 'Download a fresh workbook to sync IDs.',
+                    ];
+                    continue;
+                }
+                if ($ingredient->deleted_at !== null) {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : $ingredient->name,
+                        'action'     => 'error',
+                        'error'      => "Ingredient '{$ingredient->name}' (ID #{$id}) is already deleted.",
+                        'diffs'      => [],
+                        'details'    => 'Record is archived/deleted',
+                    ];
+                    continue;
+                }
+                $seenDbIds[$ingredient->id] = true;
+            }
+
+            // Handle explicit DELETE action
+            if ($rawAction === 'DELETE') {
+                if ($id === null) {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : "Row {$excelRow}",
+                        'action'     => 'error',
+                        'error'      => 'Missing Internal ID for DELETE. Only existing records with a valid Internal ID can be deleted.',
+                        'diffs'      => [],
+                        'details'    => 'Download a fresh workbook or use KEEP/NEW instead.',
+                    ];
+                    continue;
+                }
+
+                $eval = $evaluator->evaluate($ingredient);
+                $baseUnitSym = $ingredient->baseUnit->symbol ?? 'g';
+
+                if ($eval['eligible']) {
+                    $summary['delete_eligible']++;
+                    $items[] = [
+                        'excel_row'       => $excelRow,
+                        'identifier'      => $ingredient->name,
+                        'action'          => 'delete',
+                        'dependency_info' => $eval,
+                        'diffs'           => [
+                            ['field' => 'Base Unit', 'old' => $baseUnitSym, 'new' => 'Soft-Delete'],
+                            ['field' => 'Stock', 'old' => number_format($eval['stock_qty'], 2) . " {$baseUnitSym}", 'new' => 'No Inventory'],
+                            ['field' => 'Recipes', 'old' => (string) $eval['recipe_count'], 'new' => 'None'],
+                        ],
+                        'details'         => 'Eligible for safe soft-deletion. No inventory, recipe, or historical dependencies.',
+                        'error'           => null,
+                    ];
+                } else {
+                    $summary['delete_blocked']++;
+                    $items[] = [
+                        'excel_row'       => $excelRow,
+                        'identifier'      => $ingredient->name,
+                        'action'          => 'delete_blocked',
+                        'dependency_info' => $eval,
+                        'diffs'           => [
+                            ['field' => 'Base Unit', 'old' => $baseUnitSym, 'new' => 'Blocked'],
+                            ['field' => 'Stock', 'old' => number_format($eval['stock_qty'], 2) . " {$baseUnitSym}", 'new' => $eval['has_inventory'] ? 'Has Ledger' : 'None'],
+                            ['field' => 'Recipes', 'old' => (string) $eval['recipe_count'], 'new' => $eval['recipe_count'] > 0 ? 'In Use' : 'None'],
+                        ],
+                        'details'         => 'Deletion blocked — resolve dependencies or set Action to KEEP/Inactive instead.',
+                        'error'           => 'Deletion blocked: ' . implode('; ', $eval['reasons']) . '.',
+                    ];
+                }
+                continue;
+            }
+
+            // Validate Action vs Internal ID consistency for NEW / UPDATE / KEEP
+            if ($rawAction === 'NEW' && $id !== null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Conflicting Action 'NEW' on Row {$excelRow} which has Internal ID #{$id}. Use UPDATE, KEEP, or DELETE.",
+                    'diffs'      => [],
+                    'details'    => 'Change Action to UPDATE or KEEP.',
+                ];
+                continue;
+            }
+
+            if ($rawAction === 'UPDATE' && $id === null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Missing Internal ID for UPDATE on Row {$excelRow}. Use Action 'NEW' for new ingredients or download a fresh workbook.",
+                    'diffs'      => [],
+                    'details'    => 'Cannot update without a valid internal record reference.',
+                ];
+                continue;
+            }
+
+            if ($rawAction === 'KEEP' && $id === null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Action 'KEEP' on Row {$excelRow} has no Internal ID. Use Action 'NEW' to add a new ingredient.",
+                    'diffs'      => [],
+                    'details'    => 'Change Action to NEW.',
+                ];
+                continue;
+            }
+
+            if ($rawUnit === '') {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => 'Base Unit is required.',
+                    'diffs'      => [],
+                    'details'    => 'Select a Base Unit from the dropdown on Row ' . $excelRow,
+                ];
+                continue;
+            }
+
+            $unitKey = strtolower($rawUnit);
+            $unit    = $unitsBySymbol->get($unitKey) ?? $unitsByName->get($unitKey);
+
+            if (!$unit) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Base Unit '{$rawUnit}' is not recognized in the system.",
+                    'diffs'      => [],
+                    'details'    => 'Select a valid Base Unit from Units Reference.',
+                ];
+                continue;
+            }
+
+            if ($rawReorder !== '' && (!is_numeric($rawReorder) || (float) $rawReorder < 0)) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Reorder Level '{$rawReorder}' must be a number >= 0.",
+                    'diffs'      => [],
+                    'details'    => 'Fix Reorder Level on Row ' . $excelRow,
+                ];
+                continue;
+            }
+
+            $reorder   = $rawReorder !== '' ? round((float) $rawReorder, 3) : null;
+            $statusVal = $rawStatus !== '' ? $rawStatus : 'Active';
+            $isActive  = in_array(strtolower($statusVal), ['1', 'true', 'yes', 'y', 'active'], true);
+
+            // Fallback name match when no Internal ID (legacy/blank-action new-vs-existing)
+            if ($ingredient === null) {
+                $ingredient = $ingredientsByName->get($normName);
+                if ($ingredient) {
+                    $seenDbIds[$ingredient->id] = true;
+                }
+            }
+
+            // In-sheet duplicate names are BLOCKING errors (highlight BOTH rows)
+            $otherDuplicateRows = array_values(array_filter(
+                $nameOccurrences[$normName] ?? [],
+                fn($r) => $r !== $excelRow
+            ));
+            if (!empty($otherDuplicateRows)) {
+                $otherRowsStr = implode(', ', array_map(fn($r) => "Row {$r}", $otherDuplicateRows));
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Duplicate ingredient name in sheet: '{$name}' also appears on {$otherRowsStr}.",
+                    'diffs'      => [
+                        ['field' => 'Excel Row', 'old' => '-', 'new' => "Row {$excelRow} (conflicts with {$otherRowsStr})"],
+                    ],
+                    'details'    => 'Resolve or remove the duplicate row in Excel before committing.',
+                ];
+                continue;
+            }
+
+            $diffs  = [];
             $action = 'unchanged';
 
             if (!$ingredient) {
-                $action = 'create';
-                $diffs[] = ['field' => 'New Raw Material', 'old' => 'None', 'new' => $name];
+                $trashedExact = $allIngredients->first(function ($existing) use ($name) {
+                    return $existing->deleted_at !== null
+                        && strtolower(trim($existing->name)) === strtolower($name);
+                });
+
+                if ($trashedExact) {
+                    $summary['error']++;
+                    $items[] = [
+                        'identifier' => $name,
+                        'action'     => 'error',
+                        'error'      => "Ingredient '{$trashedExact->name}' exists in deleted/archived records and cannot be recreated with the exact same name.",
+                        'diffs'      => [],
+                        'details'    => 'Database unique name constraint with archived record',
+                    ];
+                    continue;
+                }
+
+                $diffs[] = ['field' => 'New Ingredient', 'old' => '-', 'new' => $name];
                 $diffs[] = ['field' => 'Base Unit', 'old' => '-', 'new' => $unit->symbol];
                 if ($reorder !== null) {
                     $diffs[] = ['field' => 'Reorder Level', 'old' => '-', 'new' => $reorder];
                 }
-                $summary['create']++;
-            } else {
-                if ($ingredient->name !== $name) {
-                    $diffs[] = ['field' => 'Name', 'old' => $ingredient->name, 'new' => $name];
-                }
-                if ($ingredient->base_unit_id !== $unit->id) {
-                    $oldSymbol = $ingredient->baseUnit->symbol ?? 'N/A';
-                    $diffs[] = ['field' => 'Base Unit', 'old' => $oldSymbol, 'new' => $unit->symbol];
-                }
-                $oldReorder = $ingredient->reorder_level !== null ? (float) $ingredient->reorder_level : null;
-                if ($oldReorder !== $reorder) {
-                    $diffs[] = ['field' => 'Reorder Level', 'old' => $oldReorder ?? '(None)', 'new' => $reorder ?? '(None)'];
-                }
-                if ($ingredient->is_active !== $isActive) {
-                    $diffs[] = ['field' => 'Status', 'old' => $ingredient->is_active ? 'Active' : 'Inactive', 'new' => $isActive ? 'Active' : 'Inactive'];
+                $diffs[] = ['field' => 'Status', 'old' => '-', 'new' => $isActive ? 'Active' : 'Inactive'];
+
+                $stockNotice = $rawStockInfo !== ''
+                    ? "Note: '{$rawStockInfo}' in Current Stock (Info) is read-only and ignored; new ingredients start at 0 (use Stock-In or Opening Stock to add stock)."
+                    : "New ingredient · Base Unit: {$unit->symbol} · Initial stock will be 0";
+
+                // Check for fuzzy/similar matches against existing DB ingredients
+                $potentialMatches = $this->findSimilarIngredients($name, $allIngredients);
+
+                if (!empty($potentialMatches)) {
+                    $action = 'duplicate';
+                    $summary['duplicate']++;
+                    $items[] = [
+                        'excel_row'         => $excelRow,
+                        'identifier'        => $name,
+                        'action'            => 'duplicate',
+                        'diffs'             => $diffs,
+                        'potential_matches' => $potentialMatches,
+                        'details'           => $rawStockInfo !== '' ? $stockNotice : 'Possible duplicate of an existing ingredient — review before confirming.',
+                        'error'             => null,
+                    ];
+                    continue;
                 }
 
-                if (!empty($diffs)) {
-                    $action = 'update';
-                    $summary['update']++;
-                } else {
-                    $summary['unchanged']++;
+                $action = 'create';
+                $summary['create']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => $action,
+                    'diffs'      => $diffs,
+                    'details'    => $stockNotice,
+                    'error'      => null,
+                ];
+                continue;
+            }
+
+            // Existing ingredient: check for name collision if renamed (active or soft-deleted)
+            $conflict = $ingredientsByName->get($normName)
+                ?? $allIngredients->first(fn($i) => $i->deleted_at !== null && strtolower(trim($i->name)) === strtolower($name));
+            if ($conflict && $conflict->id !== $ingredient->id) {
+                $summary['error']++;
+                $items[] = [
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Cannot rename '{$ingredient->name}' to '{$name}' because another ingredient with that name already exists.",
+                    'diffs'      => [],
+                    'details'    => 'Name uniqueness conflict',
+                ];
+                continue;
+            }
+
+            if ($ingredient->name !== $name) {
+                $diffs[] = ['field' => 'Ingredient Name', 'old' => $ingredient->name, 'new' => $name];
+            }
+
+            $unitImpactWarning = null;
+            if ((int) $ingredient->base_unit_id !== (int) $unit->id) {
+                $oldSymbol = $ingredient->baseUnit->symbol ?? 'N/A';
+                $diffs[] = ['field' => 'Base Unit', 'old' => $oldSymbol, 'new' => $unit->symbol];
+
+                $stockQty = (float) ($ingredient->inventory->quantity ?? 0);
+                $recipeCount = $ingredient->recipeItems->count();
+                if ($stockQty > 0 || $recipeCount > 0) {
+                    $unitImpactWarning = "Caution: Base unit change affects {$stockQty} {$oldSymbol} in stock and {$recipeCount} recipe line(s).";
                 }
             }
 
+            $oldReorder = $ingredient->reorder_level !== null ? round((float) $ingredient->reorder_level, 3) : null;
+            if ($oldReorder !== $reorder) {
+                $diffs[] = ['field' => 'Reorder Level', 'old' => $oldReorder ?? '(Default)', 'new' => $reorder ?? '(Default)'];
+            }
+
+            if ((bool) $ingredient->is_active !== $isActive) {
+                $diffs[] = ['field' => 'Status', 'old' => $ingredient->is_active ? 'Active' : 'Inactive', 'new' => $isActive ? 'Active' : 'Inactive'];
+            }
+
+            if (!empty($diffs)) {
+                $action = 'update';
+                $summary['update']++;
+            } else {
+                $summary['unchanged']++;
+            }
+
+            $stockInfo = number_format((float) ($ingredient->inventory->quantity ?? 0), 2) . ' ' . ($ingredient->baseUnit->symbol ?? $unit->symbol);
+
             $items[] = [
+                'excel_row'  => $excelRow,
                 'identifier' => $name,
                 'action'     => $action,
                 'diffs'      => $diffs,
-                'details'    => "Base Unit: {$unit->symbol}",
+                'details'    => $unitImpactWarning ?? "Base Unit: {$unit->symbol} · Stock preserved ({$stockInfo})",
                 'error'      => null,
             ];
         }
 
+        // Notify user about active DB ingredients that were removed/omitted from the uploaded sheet
+        foreach ($activeIngredients as $dbIng) {
+            if (!isset($seenDbIds[$dbIng->id])) {
+                $summary['omitted']++;
+                $stockQty = number_format((float) ($dbIng->inventory->quantity ?? 0), 2);
+                $unitSym  = $dbIng->baseUnit->symbol ?? '';
+                $items[] = [
+                    'excel_row'  => null,
+                    'identifier' => $dbIng->name,
+                    'action'     => 'omitted',
+                    'diffs'      => [
+                        ['field' => 'Workbook Presence', 'old' => 'In Database', 'new' => 'Omitted from Sheet (Kept Untouched)'],
+                    ],
+                    'details'    => "Removed from Excel sheet — remains active in DB ({$stockQty} {$unitSym} in stock). Bulk upload never deletes ingredients.",
+                    'error'      => null,
+                ];
+            }
+        }
+
         return compact('summary', 'items');
+    }
+
+    protected function normalizeIngredientName(string $name): string
+    {
+        $clean = strtolower(trim($name));
+        $clean = preg_replace('/[^a-z0-9\s]/', ' ', $clean);
+        return preg_replace('/\s+/', ' ', trim($clean));
+    }
+
+    protected function findSimilarIngredients(string $inputName, $allIngredients): array
+    {
+        $normInput = $this->normalizeIngredientName($inputName);
+        if ($normInput === '') {
+            return [];
+        }
+
+        $matches = [];
+        foreach ($allIngredients as $existing) {
+            $normExisting = $this->normalizeIngredientName($existing->name);
+            if ($normExisting === '') {
+                continue;
+            }
+
+            // Exact match on normalized form (e.g. punctuation/casing difference)
+            if ($normInput === $normExisting) {
+                $matches[] = [
+                    'id'         => $existing->id,
+                    'name'       => $existing->name,
+                    'base_unit'  => $existing->baseUnit->symbol ?? '-',
+                    'stock'      => (float) ($existing->inventory->quantity ?? 0),
+                    'similarity' => 100,
+                    'is_trashed' => $existing->deleted_at !== null,
+                    'reason'     => $existing->deleted_at ? 'Matches deleted ingredient' : 'Exact normalized name match',
+                ];
+                continue;
+            }
+
+            similar_text($normInput, $normExisting, $pct);
+            $lev = levenshtein($normInput, $normExisting);
+            $maxLen = max(strlen($normInput), strlen($normExisting));
+
+            $isFuzzyMatch = ($pct >= 75.0)
+                || ($maxLen >= 4 && $lev <= 2)
+                || ($maxLen >= 8 && $lev <= 3);
+
+            if ($isFuzzyMatch) {
+                $matches[] = [
+                    'id'         => $existing->id,
+                    'name'       => $existing->name,
+                    'base_unit'  => $existing->baseUnit->symbol ?? '-',
+                    'stock'      => (float) ($existing->inventory->quantity ?? 0),
+                    'similarity' => round($pct),
+                    'is_trashed' => $existing->deleted_at !== null,
+                    'reason'     => $existing->deleted_at ? 'Similar to deleted ingredient' : round($pct) . '% similar',
+                ];
+            }
+        }
+
+        usort($matches, fn($a, $b) => $b['similarity'] <=> $a['similarity']);
+        return array_slice($matches, 0, 3);
     }
 
     // =========================================================================

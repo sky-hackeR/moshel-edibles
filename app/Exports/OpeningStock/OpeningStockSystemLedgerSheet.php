@@ -18,15 +18,16 @@ class OpeningStockSystemLedgerSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — INVENTORY & PRODUCT LEDGER SNAPSHOT', 'As of ' . now()->format('d M Y H:i:s'));
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_SNAPSHOT);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — CURRENT STOCK BALANCES', 'As of ' . now()->format('d M Y H:i'));
 
         $headers = [
             'Item Type',
-            'Item ID',
+            'Ref',
             'Item Name',
             'Unit of Measure',
             'Current System Stock',
-            'Current Unit Cost (₦)',
+            'Current Unit Cost / Price (₦)',
         ];
 
         $sheet->fromArray($headers, null, 'A3');
@@ -34,7 +35,6 @@ class OpeningStockSystemLedgerSheet implements WithTitle, WithStyles
 
         $rowNum = 4;
 
-        // 1. Finished Products
         $products = Product::where('is_active', true)->orderBy('name', 'asc')->get();
         foreach ($products as $p) {
             $sheet->setCellValue("A{$rowNum}", 'product');
@@ -46,7 +46,6 @@ class OpeningStockSystemLedgerSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
-        // 2. Raw Ingredients
         $ingredients = Ingredient::with(['baseUnit', 'inventory'])->where('is_active', true)->orderBy('name', 'asc')->get();
         foreach ($ingredients as $ing) {
             $sheet->setCellValue("A{$rowNum}", 'ingredient');
@@ -58,7 +57,21 @@ class OpeningStockSystemLedgerSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 4) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 4, $lastRow, 'A', 'F', true);
+            $sheet->getStyle("A4:B{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("D4:D{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "E4:E{$lastRow}", 2);
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "F4:F{$lastRow}");
+        }
+
+        $sheet->freezePane('A4');
+        $sheet->setAutoFilter("A3:F" . max(4, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 3);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

@@ -492,6 +492,7 @@
 
 <!-- Datatable init js (cache busted) -->
 <script src="{{ asset('assets/js/pages/datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/datatables.init.js')) ? filemtime(public_path('assets/js/pages/datatables.init.js')) : '2.0.1' }}"></script>        
+<script src="{{ asset('assets/js/pages/excel-bulk-modal.init.js') }}?v={{ file_exists(public_path('assets/js/pages/excel-bulk-modal.init.js')) ? filemtime(public_path('assets/js/pages/excel-bulk-modal.init.js')) : '1.0.0' }}"></script>
 
 <script src="{{ asset('assets/js/app.js') }}"></script>
 

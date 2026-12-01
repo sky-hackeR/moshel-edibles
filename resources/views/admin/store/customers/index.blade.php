@@ -276,13 +276,16 @@
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkCustomersModal',
-    'title' => 'Customer Database & Accounts',
+    'title' => 'Customer Register & Accounts',
+    'subtitle' => 'Import new storefront customers or update existing contact details',
+    'icon' => 'bx-group',
+    'accent' => '#0284C7',
     'downloadRoute' => route('admin.excel.customers.download'),
     'uploadRoute' => route('admin.excel.customers.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Contact field requirements, status definitions, and validation rules.',
-        'Customer Snapshot' => 'Live ledger of registered customer accounts, verification state, and dates.',
-        'Data Entry' => 'Active template for importing or updating customer records in bulk.',
+        'Instructions & Rules' => 'Contact field requirements, status options, and account rules.',
+        'Customer Snapshot' => 'Read-only list of registered customer accounts and status.',
+        'Data Entry' => 'Active sheet for adding or updating customer records in bulk.',
     ]
 ])
 

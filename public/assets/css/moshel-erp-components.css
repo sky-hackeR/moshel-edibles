@@ -161,3 +161,240 @@
     color: #ffffff;
     border-color: #0f172a;
 }
+
+
+/* ==========================================================================
+   MOSHEL SHARED EXCEL PREVIEW & DIFF ENGINE
+   ========================================================================== */
+.preview-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 18px 20px;
+    height: 100%;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.preview-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06);
+}
+.preview-kpi-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+}
+
+.tone-create { background: #ecfdf5; color: #059669; border-color: #a7f3d0; }
+.tone-update { background: #fffbeb; color: #d97706; border-color: #fde68a; }
+.tone-delete { background: #fff1f2; color: #e11d48; border-color: #fecdd3; }
+.tone-delete-blocked { background: #fef2f2; color: #991b1b; border-color: #fca5a5; }
+.tone-duplicate { background: #fff7ed; color: #ea580c; border-color: #fed7aa; }
+.tone-omitted { background: #eef2ff; color: #4f46e5; border-color: #c7d2fe; }
+.tone-error { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+.tone-unchanged { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+
+.op-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.2px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.diff-row td:first-child {
+    border-left: 4px solid transparent;
+}
+.diff-type-create td:first-child { border-left-color: #10b981; }
+.diff-type-update td:first-child { border-left-color: #f59e0b; }
+.diff-type-delete td:first-child { border-left-color: #e11d48; }
+.diff-type-delete { background-color: #fff8f9; }
+.diff-type-delete_blocked td:first-child { border-left-color: #b91c1c; }
+.diff-type-delete_blocked { background-color: #fff5f5; }
+.diff-type-duplicate td:first-child { border-left-color: #ea580c; }
+.diff-type-duplicate { background-color: #fffaf5; }
+.diff-type-omitted td:first-child { border-left-color: #6366f1; }
+.diff-type-omitted { background-color: #f8faff; }
+.diff-type-error td:first-child { border-left-color: #ef4444; }
+.diff-type-error { background-color: #fff5f5; }
+.diff-type-unchanged td:first-child { border-left-color: #cbd5e1; }
+
+.diff-chips-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.diff-chip {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12px;
+}
+.diff-chip-label {
+    font-weight: 600;
+    color: #334155;
+}
+.diff-old-val {
+    color: #b91c1c;
+    text-decoration: line-through;
+    background: #fee2e2;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+}
+.diff-new-val {
+    color: #047857;
+    font-weight: 700;
+    background: #d1fae5;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+}
+
+.duplicate-match-box {
+    background: #ffffff;
+    border: 1px solid #fed7aa;
+    border-left: 3px solid #ea580c;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.dependency-summary-box {
+    background: #ffffff;
+    border: 1px solid #fecdd3;
+    border-left: 3px solid #e11d48;
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.preview-filter-btn {
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    transition: all 0.15s ease;
+}
+.preview-filter-btn:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+}
+.preview-filter-btn.is-active {
+    background: #0f172a !important;
+    color: #ffffff !important;
+    border-color: #0f172a !important;
+}
+
+
+/* ==========================================================================
+   MOSHEL EXCEL BULK IMPORT / EXPORT MODAL & DROPZONE
+   ========================================================================== */
+.excel-bulk-modal .modal-content {
+    border-radius: 18px;
+    overflow: hidden;
+    border: 0;
+}
+.excel-bulk-modal-header {
+    background: #0f172a;
+    color: #ffffff;
+    padding: 18px 24px;
+    border-bottom: 3px solid var(--bulk-accent, #059669);
+}
+.excel-bulk-icon-badge {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--bulk-accent, #059669);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+.excel-download-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid var(--bulk-accent, #059669);
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.excel-sheet-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
+    height: 100%;
+    transition: border-color 0.15s ease;
+}
+.excel-sheet-card:hover {
+    border-color: #cbd5e1;
+}
+.excel-dropzone {
+    border: 2px dashed #cbd5e1;
+    border-radius: 14px;
+    background: #f8fafc;
+    padding: 26px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    position: relative;
+}
+.excel-dropzone:hover,
+.excel-dropzone.is-dragover {
+    border-color: var(--bulk-accent, #059669);
+    background: #f0fdf4;
+}
+.excel-dropzone.has-file {
+    border-style: solid;
+    border-color: #10b981;
+    background: #ecfdf5;
+    padding: 16px 20px;
+}
+.excel-dropzone-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 14px;
+    background: #e2e8f0;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    margin-bottom: 10px;
+    transition: all 0.2s ease;
+}
+.excel-dropzone:hover .excel-dropzone-icon,
+.excel-dropzone.is-dragover .excel-dropzone-icon {
+    background: var(--bulk-accent, #059669);
+    color: #ffffff;
+}
+.excel-dropzone.has-file .excel-dropzone-icon {
+    background: #059669;
+    color: #ffffff;
+    margin-bottom: 0;
+}

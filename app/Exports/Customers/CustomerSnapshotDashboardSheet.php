@@ -17,35 +17,19 @@ class CustomerSnapshotDashboardSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — CUSTOMER DATABASE SNAPSHOT', 'As of ' . now()->format('d M Y H:i'));
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_SNAPSHOT);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — CURRENT CUSTOMER REGISTER', 'As of ' . now()->format('d M Y H:i'));
 
         $totalCustomers = Customer::count();
-        $verifiedCount = Customer::whereNotNull('email_verified_at')->count();
-        $activeCount = Customer::where('status', 'active')->count();
+        $verifiedCount  = Customer::whereNotNull('email_verified_at')->count();
+        $activeCount    = Customer::where('status', 'active')->count();
 
-        $sheet->setCellValue('A3', 'Total Customers');
-        $sheet->setCellValue('A4', $totalCustomers);
-        $sheet->setCellValue('C3', 'Verified Emails');
-        $sheet->setCellValue('C4', $verifiedCount);
-        $sheet->setCellValue('E3', 'Active Status');
-        $sheet->setCellValue('E4', $activeCount);
-
-        foreach (['A', 'C', 'E'] as $col) {
-            $nextCol = chr(ord($col) + 1);
-            $sheet->mergeCells("{$col}3:{$nextCol}3");
-            $sheet->mergeCells("{$col}4:{$nextCol}4");
-            $sheet->getStyle("{$col}3:{$nextCol}3")->applyFromArray([
-                'font' => ['bold' => true, 'size' => 9, 'color' => ['rgb' => '64748B']],
-                'alignment' => ['horizontal' => 'center'],
-            ]);
-            $sheet->getStyle("{$col}4:{$nextCol}4")->applyFromArray([
-                'font' => ['bold' => true, 'size' => 14, 'color' => ['rgb' => '0F172A']],
-                'alignment' => ['horizontal' => 'center'],
-            ]);
-        }
+        ExcelStyleHelper::applyKpiCard($sheet, 'A', 'B', 3, 4, 'Total Customers', $totalCustomers, ExcelStyleHelper::COLOR_PRIMARY_NAVY);
+        ExcelStyleHelper::applyKpiCard($sheet, 'C', 'D', 3, 4, 'Verified Emails', $verifiedCount, ExcelStyleHelper::COLOR_ACCENT_BLUE);
+        ExcelStyleHelper::applyKpiCard($sheet, 'E', 'F', 3, 4, 'Active Accounts', $activeCount, ExcelStyleHelper::COLOR_ACCENT_GREEN);
 
         $headers = [
-            'Customer ID',
+            'Ref',
             'Name',
             'Email Address',
             'Phone',
@@ -56,7 +40,7 @@ class CustomerSnapshotDashboardSheet implements WithTitle, WithStyles
         $sheet->fromArray($headers, null, 'A6');
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A6:F6');
 
-        $customers = Customer::latest('created_at')->get();
+        $customers = Customer::latest('created_at')->latest('id')->get();
         $rowNum = 7;
         foreach ($customers as $c) {
             $sheet->setCellValue("A{$rowNum}", $c->id);
@@ -68,7 +52,19 @@ class CustomerSnapshotDashboardSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 7) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 7, $lastRow, 'A', 'F', true);
+            $sheet->getStyle("A7:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("E7:F{$lastRow}")->getAlignment()->setHorizontal('center');
+        }
+
+        $sheet->freezePane('A7');
+        $sheet->setAutoFilter("A6:F" . max(7, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 6);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

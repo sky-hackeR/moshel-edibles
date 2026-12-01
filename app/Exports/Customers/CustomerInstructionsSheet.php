@@ -16,64 +16,84 @@ class CustomerInstructionsSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — CUSTOMER DATABASE BULK IMPORT/EXPORT GUIDE');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_GUIDE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — CUSTOMER REGISTER GUIDE', 'How to review, add, and update customer accounts');
 
-        $sheet->setCellValue('A3', '1. WORKBOOK STRUCTURE');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applyNoticeBox(
+            $sheet,
+            'A3:E3',
+            'IMPORTANT: Existing customers are matched by reference or email address so past orders and account history remain intact.',
+            'info'
+        );
+
+        ExcelStyleHelper::applySectionHeader($sheet, 'A5:E5', '1. WORKSHEET OVERVIEW');
 
         $structureInfo = [
-            'Sheet 1: Instructions & Rules — This guide detailing contact schemas and status values.',
-            'Sheet 2: Customer Snapshot — Current real-time summary of registered customer accounts.',
-            'Sheet 3: Data Entry — The customer upload and bulk update template.',
+            ['Instructions & Rules', 'This guide explaining customer fields and account status options.'],
+            ['Customer Snapshot', 'Read-only overview of your registered storefront customers.'],
+            ['Data Entry', 'Your working sheet. Add new customers or update contact information.'],
         ];
-        foreach ($structureInfo as $i => $text) {
-            $sheet->setCellValue('A' . (4 + $i), '• ' . $text);
+        foreach ($structureInfo as $i => $row) {
+            $r = 6 + $i;
+            $sheet->setCellValue("A{$r}", $row[0]);
+            $sheet->setCellValue("B{$r}", $row[1]);
+            $sheet->mergeCells("B{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setBold(true)->setSize(10);
+            $sheet->getStyle("B{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        $sheet->setCellValue('A8', '2. COLUMN DEFINITIONS (DATA ENTRY SHEET)');
-        $sheet->getStyle('A8')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A10:E10', '2. DATA ENTRY COLUMNS');
 
-        $sheet->setCellValue('A10', 'Column');
-        $sheet->setCellValue('B10', 'Field Name');
-        $sheet->setCellValue('C10', 'Required?');
-        $sheet->setCellValue('D10', 'Allowed Values');
-        $sheet->setCellValue('E10', 'Description & Account Logic');
-        ExcelStyleHelper::applyHeaderStyle($sheet, 'A10:E10');
+        $sheet->fromArray(['Column', 'Field Name', 'Required?', 'Allowed Values', 'How It Works'], null, 'A11');
+        ExcelStyleHelper::applyHeaderStyle($sheet, 'A11:E11');
 
         $columns = [
-            ['A', 'id', 'Optional', 'Number or Blank', 'Leave BLANK to create a new customer. Keep existing ID to update details.'],
-            ['B', 'name', 'REQUIRED', 'Text (Max 190)', 'Full customer or company name.'],
-            ['C', 'email', 'REQUIRED', 'Valid Email', 'Unique login and notification email address.'],
-            ['D', 'phone', 'Optional', 'Phone Number', 'Customer phone number for order updates and deliveries.'],
+            ['A', 'id', 'Optional', 'Number or Blank', 'Leave BLANK to create a new customer. Keep the existing reference to update details.'],
+            ['B', 'name', 'REQUIRED', 'Text (Max 190 chars)', 'Full customer or business name.'],
+            ['C', 'email', 'REQUIRED', 'Valid Email', 'Unique email address for order notifications and sign-in.'],
+            ['D', 'phone', 'Optional', 'Phone Number', 'Customer phone number for delivery updates.'],
             ['E', 'address', 'Optional', 'Text', 'Default delivery or billing address.'],
-            ['F', 'status', 'Optional', 'active OR suspended', 'Default is "active".'],
+            ['F', 'status', 'Optional', 'active OR suspended', 'Defaults to "active".'],
         ];
 
         foreach ($columns as $idx => $row) {
-            $rowNum = 11 + $idx;
-            $sheet->setCellValue("A{$rowNum}", $row[0]);
-            $sheet->setCellValue("B{$rowNum}", $row[1]);
-            $sheet->setCellValue("C{$rowNum}", $row[2]);
-            $sheet->setCellValue("D{$rowNum}", $row[3]);
-            $sheet->setCellValue("E{$rowNum}", $row[4]);
+            $rowNum = 12 + $idx;
+            $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
+        ExcelStyleHelper::applyDataTableStyle($sheet, 12, 17, 'A', 'E', true);
+        for ($r = 12; $r <= 17; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(24);
+            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
+        }
 
-        $sheet->setCellValue('A19', '3. BUSINESS RULES');
-        $sheet->getStyle('A19')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A19:E19', '3. ACCOUNT & PRIVACY RULES');
 
         $rules = [
-            '1. Account Matching: The system uses either ID or email to detect existing customer records and prevent duplicates.',
-            '2. Initial Passwords: Newly imported customers are created with a secure temporary password. They can use the "Forgot Password" link on the storefront to set their own credentials.',
-            '3. Order Linking: Any past orders linked to this customer\'s email remain intact.',
+            '• Duplicate Prevention: The system matches existing accounts by reference or email address.',
+            '• Account Access: Newly added customers receive a secure temporary password and can use "Forgot Password" on the storefront.',
+            '• Order History: Past orders linked to a customer remain intact when contact details are updated.',
         ];
 
         foreach ($rules as $i => $rule) {
-            $sheet->setCellValue('A' . (20 + $i), $rule);
+            $r = 20 + $i;
+            $sheet->setCellValue("A{$r}", $rule);
+            $sheet->mergeCells("A{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
-        $sheet->getColumnDimension('E')->setWidth(40);
+        $sheet->getColumnDimension('A')->setWidth(18);
+        $sheet->getColumnDimension('B')->setWidth(22);
+        $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('D')->setWidth(24);
+        $sheet->getColumnDimension('E')->setWidth(56);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

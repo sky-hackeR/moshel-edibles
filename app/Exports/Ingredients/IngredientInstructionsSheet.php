@@ -16,66 +16,91 @@ class IngredientInstructionsSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — INGREDIENTS BULK IMPORT/EXPORT GUIDE');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_GUIDE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — INGREDIENTS CATALOGUE GUIDE', 'How to review, add, update, or remove ingredients');
 
-        // Section Headers
-        $sheet->setCellValue('A3', '1. WORKBOOK STRUCTURE');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applyNoticeBox(
+            $sheet,
+            'A3:E3',
+            'IMPORTANT: Clearing or deleting a row from Excel never removes an ingredient from your records. To remove an unused ingredient, set Action to DELETE.',
+            'info'
+        );
+
+        // Section 1: Workbook Structure
+        ExcelStyleHelper::applySectionHeader($sheet, 'A5:E5', '1. WORKSHEET OVERVIEW');
 
         $structureInfo = [
-            'Sheet 1: Instructions & Rules — This guide detailing rules, column definitions, and validations.',
-            'Sheet 2: Live DB Snapshot — Current real-time database snapshot showing stock levels, costs, and alert statuses.',
-            'Sheet 3: Data Entry — The active upload template. Enter new ingredients or edit existing rows here.',
-            'Sheet 4: Units Reference — Valid unit symbols accepted by Moshel ERP (e.g., g, kg, ml, l, pcs).',
+            ['Instructions & Rules', 'This guide explaining how to fill out the workbook safely.'],
+            ['Live DB Snapshot', 'Read-only overview of your current ingredients, stock balances, and reorder status.'],
+            ['Data Entry', 'Your working sheet. Update existing ingredients, add new ones, or mark unused items as DELETE.'],
+            ['Units Reference', 'Read-only list of active measurement units powering the Base Unit dropdown.'],
         ];
-        foreach ($structureInfo as $i => $text) {
-            $sheet->setCellValue('A' . (4 + $i), '• ' . $text);
+        foreach ($structureInfo as $i => $row) {
+            $r = 6 + $i;
+            $sheet->setCellValue("A{$r}", $row[0]);
+            $sheet->setCellValue("B{$r}", $row[1]);
+            $sheet->mergeCells("B{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setBold(true)->setSize(10);
+            $sheet->getStyle("B{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        $sheet->setCellValue('A9', '2. COLUMN DEFINITIONS (DATA ENTRY SHEET)');
-        $sheet->getStyle('A9')->getFont()->setBold(true)->setSize(12);
+        // Section 2: Column Definitions
+        ExcelStyleHelper::applySectionHeader($sheet, 'A11:E11', '2. DATA ENTRY COLUMNS');
 
-        $sheet->setCellValue('A11', 'Column');
-        $sheet->setCellValue('B11', 'Field Name');
-        $sheet->setCellValue('C11', 'Required?');
-        $sheet->setCellValue('D11', 'Allowed Values');
-        $sheet->setCellValue('E11', 'Description & Business Logic');
-        ExcelStyleHelper::applyHeaderStyle($sheet, 'A11:E11');
+        $sheet->fromArray(['Column', 'Column Header', 'Required?', 'Allowed Input', 'How It Works'], null, 'A12');
+        ExcelStyleHelper::applyHeaderStyle($sheet, 'A12:E12');
 
         $columns = [
-            ['A', 'ID', 'Optional', 'Number or Blank', 'Leave BLANK to create a new ingredient. Keep existing ID to update an existing record.'],
-            ['B', 'Ingredient Name', 'REQUIRED', 'Text (Max 190)', 'The unique name of the raw material (e.g., "Wheat Flour", "Refined Sugar").'],
-            ['C', 'Base Unit Symbol', 'REQUIRED', 'Exact Unit Symbol', 'Must match a valid unit symbol from Sheet 4 (e.g., "g", "ml", "pcs").'],
-            ['D', 'Reorder Level', 'Optional', 'Positive Number', 'Stock threshold that triggers low-stock reorder warnings (e.g., 5000 for 5000g).'],
-            ['E', 'Is Active', 'REQUIRED', '1 or 0 (or YES/NO)', '1 = Active in production & recipes, 0 = Disabled/Archived.'],
+            ['A', 'Action', 'REQUIRED', 'Dropdown: NEW, UPDATE, DELETE, KEEP', 'KEEP = leave unchanged (or auto-detect edits). UPDATE = update existing item. NEW = add new ingredient. DELETE = request removal.'],
+            ['B', 'Ingredient Name', 'REQUIRED', 'Text (Max 190 chars)', 'Enter a clear, unique ingredient name. Type new ingredients into the blank rows at the bottom.'],
+            ['C', 'Base Unit', 'REQUIRED', 'Dropdown Selection', 'Choose a measurement unit from the dropdown (e.g., g, ml, pcs).'],
+            ['D', 'Reorder Level', 'Optional', 'Number >= 0', 'Minimum stock level before low-stock warnings appear. Leave blank to use system defaults.'],
+            ['E', 'Status', 'REQUIRED', 'Dropdown: Active / Inactive', 'Active = available for recipes and purchases. Inactive = hidden from new recipes without losing history.'],
+            ['F', 'Current Stock (Info)', 'Read-Only', 'System Information', 'Locked reference column showing current stock. Editing this workbook never changes stock quantities.'],
+            ['G', 'Row Status (Auto)', 'Automatic', 'Automatic Indicator', 'Automatically shows Marked for Delete, Existing Record, New Ingredient, or Duplicate in Sheet.'],
+            ['H', 'Internal ID (Hidden)', 'System Managed', 'Do Not Modify', 'Hidden reference used to match renamed or removed ingredients reliably. Leave blank for NEW rows.'],
         ];
 
         foreach ($columns as $idx => $row) {
-            $rowNum = 12 + $idx;
-            $sheet->setCellValue("A{$rowNum}", $row[0]);
-            $sheet->setCellValue("B{$rowNum}", $row[1]);
-            $sheet->setCellValue("C{$rowNum}", $row[2]);
-            $sheet->setCellValue("D{$rowNum}", $row[3]);
-            $sheet->setCellValue("E{$rowNum}", $row[4]);
+            $rowNum = 13 + $idx;
+            $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
+        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 20, 'A', 'E', true);
+        for ($r = 13; $r <= 20; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(28);
+            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
+        }
 
-        $sheet->setCellValue('A18', '3. IMPORTANT BUSINESS RULES');
-        $sheet->getStyle('A18')->getFont()->setBold(true)->setSize(12);
+        // Section 3: Deletion Safety & Colour Legend
+        ExcelStyleHelper::applySectionHeader($sheet, 'A22:E22', '3. COLOUR LEGEND & REMOVAL SAFEGUARDS');
 
         $rules = [
-            '1. Unit Consistency: Ingredients must have a base unit (usually grams "g", milliliters "ml", or pieces "pcs"). All recipes and productions will calculate based on this base unit.',
-            '2. Initial Inventory: When a new ingredient is imported, the system automatically initializes an inventory record with 0 quantity. To record actual purchases with suppliers, use the Stock-In bulk import.',
-            '3. Deletion Safety: Re-importing does NOT delete unlisted ingredients. To deactivate an ingredient, change "Is Active" to 0.',
-            '4. Updating Names: Changing the name of an existing ingredient with a valid ID will update its name across all recipes seamlessly.',
+            '• Green ("New Ingredient"): New item ready to be added.',
+            '• Blue ("Existing Record"): Matched to an existing ingredient. Only changed fields will be updated.',
+            '• Red ("Marked for Delete" or "Duplicate in Sheet"): Item marked for removal, or duplicate name found in this sheet.',
+            '• Amber ("Matches Existing Name"): Name matches an existing ingredient—review before uploading.',
+            '• Removal Safeguards: Ingredients with stock, recipe usage, or purchase/production history cannot be removed and will block the upload until resolved.',
         ];
 
         foreach ($rules as $i => $rule) {
-            $sheet->setCellValue('A' . (19 + $i), $rule);
+            $r = 23 + $i;
+            $sheet->setCellValue("A{$r}", $rule);
+            $sheet->mergeCells("A{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
-        $sheet->getColumnDimension('E')->setWidth(50);
+        $sheet->getColumnDimension('A')->setWidth(18);
+        $sheet->getColumnDimension('B')->setWidth(24);
+        $sheet->getColumnDimension('C')->setWidth(14);
+        $sheet->getColumnDimension('D')->setWidth(28);
+        $sheet->getColumnDimension('E')->setWidth(62);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true);
+        $sheet->getProtection()->setSheet(true);
 
         return [];
     }

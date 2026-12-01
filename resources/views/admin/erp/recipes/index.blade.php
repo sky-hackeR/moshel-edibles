@@ -369,14 +369,17 @@ function addRecipeRow(containerId) {
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkRecipesModal',
-    'title' => 'Recipes & Bill of Materials (BOM)',
+    'title' => 'Recipes & Formulas',
+    'subtitle' => 'Configure product ingredient compositions and batch yields',
+    'icon' => 'bx-book-open',
+    'accent' => '#4F46E5',
     'downloadRoute' => route('admin.excel.recipes.download'),
     'uploadRoute' => route('admin.excel.recipes.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'How to format product recipes, batch yields, and ingredient ratios.',
-        'Products Reference' => 'Master list of products and their current recipe configuration status.',
-        'Ingredients Reference' => 'Master list of raw materials, base measurement units, and stock.',
-        'Data Entry' => 'Active template. Enter multiple ingredient lines per product to define recipes.',
+        'Instructions & Rules' => 'How to format product recipes, yields, and ingredient ratios.',
+        'Products Reference' => 'List of active products and their current recipe status.',
+        'Ingredients Reference' => 'List of active raw materials, base units, and current stock.',
+        'Data Entry' => 'Recipe sheet. Enter ingredient lines per product to define formulas.',
     ]
 ])
 

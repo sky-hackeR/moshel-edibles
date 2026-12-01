@@ -17,14 +17,15 @@ class StockInIngredientsLookupSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — INGREDIENTS MASTER LOOKUP', 'Copy exact names or IDs into Data Entry');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — ACTIVE INGREDIENTS REFERENCE', 'Copy exact names into Data Entry');
 
         $headers = [
-            'Ingredient ID',
+            'Ref',
             'Ingredient Name (Exact)',
             'Base Unit',
-            'Current Stock (Base)',
-            'Current Average Cost (₦)',
+            'Current Stock',
+            'Current Avg Cost (₦)',
             'Status',
         ];
 
@@ -43,7 +44,22 @@ class StockInIngredientsLookupSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 4) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 4, $lastRow, 'A', 'F', true);
+            $sheet->getStyle("A4:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C4:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("F4:F{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "D4:D{$lastRow}", 2);
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "E4:E{$lastRow}");
+        }
+
+        $sheet->freezePane('A4');
+        $sheet->setAutoFilter("A3:F" . max(4, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'F');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 3);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

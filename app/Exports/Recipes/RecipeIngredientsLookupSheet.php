@@ -17,12 +17,13 @@ class RecipeIngredientsLookupSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — INGREDIENTS MASTER REFERENCE', 'Use these exact names or IDs in Data Entry');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE INGREDIENTS REFERENCE', 'Copy exact ingredient names into Data Entry');
 
         $headers = [
-            'Ingredient ID',
+            'Ref',
             'Ingredient Name (Exact)',
-            'Base Unit Symbol',
+            'Base Unit',
             'Current Stock',
             'Status',
         ];
@@ -41,7 +42,21 @@ class RecipeIngredientsLookupSheet implements WithTitle, WithStyles
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 4) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 4, $lastRow, 'A', 'E', true);
+            $sheet->getStyle("A4:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C4:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("E4:E{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyNumberFormat($sheet, "D4:D{$lastRow}", 2);
+        }
+
+        $sheet->freezePane('A4');
+        $sheet->setAutoFilter("A3:E" . max(4, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 3);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

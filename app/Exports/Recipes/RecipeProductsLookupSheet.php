@@ -17,14 +17,15 @@ class RecipeProductsLookupSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — PRODUCTS MASTER REFERENCE', 'Use these exact names or IDs in Data Entry');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE PRODUCTS REFERENCE', 'Copy exact product names into Data Entry');
 
         $headers = [
-            'Product ID',
+            'Ref',
             'Product Name (Exact)',
             'Sales Unit',
-            'Current Selling Price (₦)',
-            'Recipe Already Defined?',
+            'Selling Price (₦)',
+            'Recipe Status',
         ];
 
         $sheet->fromArray($headers, null, 'A3');
@@ -37,11 +38,24 @@ class RecipeProductsLookupSheet implements WithTitle, WithStyles
             $sheet->setCellValue("B{$rowNum}", $p->name);
             $sheet->setCellValue("C{$rowNum}", $p->sales_unit);
             $sheet->setCellValue("D{$rowNum}", (float) $p->selling_price);
-            $sheet->setCellValue("E{$rowNum}", $p->recipe ? 'YES (' . $p->recipe->name . ')' : 'NO (Recipe Needed)');
+            $sheet->setCellValue("E{$rowNum}", $p->recipe ? 'CONFIGURED (' . $p->recipe->name . ')' : 'NOT CONFIGURED');
             $rowNum++;
         }
 
+        $lastRow = $rowNum - 1;
+        if ($lastRow >= 4) {
+            ExcelStyleHelper::applyDataTableStyle($sheet, 4, $lastRow, 'A', 'E', true);
+            $sheet->getStyle("A4:A{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C4:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "D4:D{$lastRow}");
+        }
+
+        $sheet->freezePane('A4');
+        $sheet->setAutoFilter("A3:E" . max(4, $lastRow));
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 3);
+        $sheet->getProtection()->setSheet(true);
+
         return [];
     }
 }

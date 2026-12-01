@@ -344,13 +344,16 @@
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkIngredientsModal',
     'title' => 'Ingredients & Raw Materials',
+    'subtitle' => 'Manage raw material catalogue, reorder thresholds, and active status',
+    'icon' => 'bx-badge-check',
+    'accent' => '#059669',
     'downloadRoute' => route('admin.excel.ingredients.download'),
     'uploadRoute' => route('admin.excel.ingredients.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Step-by-step guidelines, validation rules, and business logic.',
-        'Live DB Snapshot' => 'Current inventory levels, unit costs, and low-stock alerts snapshot.',
-        'Data Entry' => 'The active upload template for inserting or updating ingredients.',
-        'Units Reference' => 'Master reference of all recognized units (g, kg, ml, pcs, etc.).',
+        'Instructions & Rules' => 'Column guide, colour legend, and removal safeguards.',
+        'Current Stock Overview' => 'Read-only inventory levels, unit costs, and low-stock alerts.',
+        'Data Entry' => 'Guided catalogue workspace with Action, Base Unit & Status dropdowns.',
+        'Units Reference' => 'Read-only list of active Base Units powering the dropdowns.',
     ]
 ])
 

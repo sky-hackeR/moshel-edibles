@@ -38,7 +38,7 @@ class SalesOrdersSheet implements FromCollection, WithTitle, WithHeadings, WithM
 
     public function collection()
     {
-        return Sale::with(['staff', 'admin', 'customer'])->latest('created_at')->get();
+        return Sale::with(['staff', 'admin', 'customer'])->latest('created_at')->latest('id')->get();
     }
 
     public function map($sale): array
@@ -61,13 +61,23 @@ class SalesOrdersSheet implements FromCollection, WithTitle, WithHeadings, WithM
 
     public function styles(Worksheet $sheet)
     {
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_SNAPSHOT);
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A1:L1', ExcelStyleHelper::COLOR_HEADER_BG);
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'L');
 
-        $lastRow = $sheet->getHighestRow();
+        $lastRow = max(1, $sheet->getHighestRow());
         if ($lastRow > 1) {
-            $sheet->getStyle("G2:I{$lastRow}")->getNumberFormat()->setFormatCode('#,##0.00');
+            ExcelStyleHelper::applyDataTableStyle($sheet, 2, $lastRow, 'A', 'L', true);
+            $sheet->getStyle("B2:C{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("F2:F{$lastRow}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("J2:K{$lastRow}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "G2:I{$lastRow}");
         }
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter("A1:L{$lastRow}");
+        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'L');
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 1);
+        $sheet->getProtection()->setSheet(true);
 
         return [];
     }

@@ -1,78 +1,6 @@
 @extends('admin.layout.dashboard')
 
 @section('content')
-<style>
-    .diff-badge-create {
-        background-color: #dcfce7;
-        color: #15803d;
-        border: 1px solid #bbf7d0;
-        font-weight: 700;
-        font-size: 11px;
-        padding: 4px 10px;
-        border-radius: 20px;
-    }
-    .diff-badge-update {
-        background-color: #fef3c7;
-        color: #b45309;
-        border: 1px solid #fde68a;
-        font-weight: 700;
-        font-size: 11px;
-        padding: 4px 10px;
-        border-radius: 20px;
-    }
-    .diff-badge-unchanged {
-        background-color: #f1f5f9;
-        color: #64748b;
-        border: 1px solid #e2e8f0;
-        font-weight: 600;
-        font-size: 11px;
-        padding: 4px 10px;
-        border-radius: 20px;
-    }
-    .diff-badge-error {
-        background-color: #fee2e2;
-        color: #b91c1c;
-        border: 1px solid #fecaca;
-        font-weight: 700;
-        font-size: 11px;
-        padding: 4px 10px;
-        border-radius: 20px;
-    }
-    .diff-field-pill {
-        display: inline-block;
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 6px;
-        padding: 6px 12px;
-        margin-bottom: 6px;
-        font-size: 12px;
-        width: 100%;
-    }
-    .diff-old-val {
-        color: #dc2626;
-        text-decoration: line-through;
-        background: #fef2f2;
-        padding: 1px 6px;
-        border-radius: 4px;
-        font-family: monospace;
-    }
-    .diff-new-val {
-        color: #16a34a;
-        font-weight: 700;
-        background: #f0fdf4;
-        padding: 1px 6px;
-        border-radius: 4px;
-        font-family: monospace;
-    }
-    .preview-filter-btn {
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 6px 16px;
-        transition: all 0.2s;
-    }
-</style>
-
 @php
     $domainTitles = [
         'recipes'      => 'Recipes & Bill of Materials',
@@ -84,171 +12,100 @@
     ];
     $domainTitle = $domainTitles[$domain] ?? ucfirst($domain);
 
-    $summary = $analysis['summary'] ?? ['total' => 0, 'create' => 0, 'update' => 0, 'unchanged' => 0, 'error' => 0];
-    $items = $analysis['items'] ?? [];
+    $summary = array_merge([
+        'total'           => 0,
+        'create'          => 0,
+        'update'          => 0,
+        'delete_eligible' => 0,
+        'delete_blocked'  => 0,
+        'unchanged'       => 0,
+        'duplicate'       => 0,
+        'omitted'         => 0,
+        'error'           => 0,
+    ], $analysis['summary'] ?? []);
+
+    $deleteEligibleCount = (int) $summary['delete_eligible'];
+    $deleteBlockedCount  = (int) $summary['delete_blocked'];
+    $duplicateCount      = (int) $summary['duplicate'];
+    $omittedCount        = (int) $summary['omitted'];
+    $errorCount          = (int) $summary['error'];
+    $blockingErrorCount  = $errorCount + $deleteBlockedCount;
+    $actionableCount     = (int) $summary['create'] + (int) $summary['update'] + $deleteEligibleCount + $duplicateCount;
+    $visibleAlertCount   = $actionableCount + $omittedCount + $blockingErrorCount;
+    $items               = $analysis['items'] ?? [];
 @endphp
 
-{{-- =====================================================
-     BREADCRUMB & HEADER
-     ===================================================== --}}
+{{-- PAGE HEADER --}}
 <div class="row mb-3">
     <div class="col-12">
-        <div class="page-title-box d-sm-flex align-items-center justify-content-between pb-2">
+        <div class="page-title-box d-sm-flex align-items-center justify-content-between pb-2 flex-wrap gap-2">
             <div>
                 <h4 class="mb-sm-0 font-size-18 fw-bold text-dark">
-                    <i class="bx bxs-file-export me-1 text-success"></i> Bulk Import Impact &amp; Diff Preview
+                    <i class="bx bxs-spreadsheet me-1 text-success"></i> Bulk Import Impact &amp; Diff Preview
                 </h4>
                 <ol class="breadcrumb m-0 mt-1 font-size-12">
-                    <li class="breadcrumb-item active">Dry-Run Preview</li>
+                    <li class="breadcrumb-item active">{{ $domainTitle }}</li>
                 </ol>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-light text-dark border px-3 py-1.5 font-size-12 fw-medium">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <span class="badge bg-light text-dark border px-3 py-2 font-size-12 fw-medium rounded-pill">
                     <i class="bx bx-file me-1 text-primary"></i> {{ $analysis['filename'] ?? 'Workbook.xlsx' }}
                 </span>
-                <span class="badge bg-soft-info text-info border border-info px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-shield me-1"></i> Dry-Run Simulation (Zero DB Changes Yet)
+                <span class="badge px-3 py-2 font-size-12 fw-semibold rounded-pill" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+                    <i class="bx bx-shield-quarter me-1"></i> Preview Simulation (No Changes Applied Yet)
                 </span>
             </div>
         </div>
     </div>
 </div>
 
-{{-- =====================================================
-     KPI SUMMARY METRICS
-     ===================================================== --}}
-<div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #10b981 !important;">
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted text-uppercase fw-semibold font-size-11">To Create (New)</span>
-                        <h3 class="fw-bold mb-0 mt-1 text-success">{{ $summary['create'] }}</h3>
-                        <small class="text-muted font-size-11">Brand new entries</small>
-                    </div>
-                    <div class="bg-soft-success text-success rounded-circle p-3 font-size-20">
-                        <i class="bx bx-plus-circle"></i>
-                    </div>
-                </div>
-            </div>
+{{-- KPI SUMMARY CARDS --}}
+@include('admin.erp.excel.partials.summary-cards')
+
+{{-- CONTEXTUAL BANNERS (BLOCKING ERRORS / DUPLICATES / OMITTED) --}}
+@if($blockingErrorCount > 0)
+    <div class="alert border-0 shadow-sm d-flex align-items-start gap-2 mb-3" style="background: #fef2f2; color: #991b1b; border-left: 4px solid #dc2626 !important; border-radius: 10px;">
+        <i class="bx bx-error-circle font-size-20 mt-0.5"></i>
+        <div class="font-size-13">
+            <strong>{{ $blockingErrorCount }} Blocking Error(s) Detected — Upload Cannot Be Committed:</strong>
+            Please fix the highlighted rows in your Excel workbook (errors or blocked deletions) and re-upload before committing.
         </div>
     </div>
+@endif
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #f59e0b !important;">
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted text-uppercase fw-semibold font-size-11">To Modify / Update</span>
-                        <h3 class="fw-bold mb-0 mt-1 text-warning">{{ $summary['update'] }}</h3>
-                        <small class="text-muted font-size-11">Changed values detected</small>
-                    </div>
-                    <div class="bg-soft-warning text-warning rounded-circle p-3 font-size-20">
-                        <i class="bx bx-edit"></i>
-                    </div>
-                </div>
-            </div>
+@if($duplicateCount > 0)
+    <div class="alert border-0 shadow-sm d-flex align-items-start gap-2 mb-3" style="background: #fff7ed; color: #9a3412; border-left: 4px solid #ea580c !important; border-radius: 10px;">
+        <i class="bx bx-copy-alt font-size-20 mt-0.5"></i>
+        <div class="font-size-13">
+            <strong>{{ $duplicateCount }} Similar Name Warning(s):</strong>
+            Review the suggested matching existing records below before confirming.
         </div>
     </div>
+@endif
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid #64748b !important;">
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted text-uppercase fw-semibold font-size-11">Unchanged (No-op)</span>
-                        <h3 class="fw-bold mb-0 mt-1 text-secondary">{{ $summary['unchanged'] }}</h3>
-                        <small class="text-muted font-size-11">Identical to live DB</small>
-                    </div>
-                    <div class="bg-light text-secondary rounded-circle p-3 font-size-20">
-                        <i class="bx bx-check-double"></i>
-                    </div>
-                </div>
-            </div>
+@if($omittedCount > 0)
+    <div class="alert border-0 shadow-sm d-flex align-items-start gap-2 mb-3" style="background: #eef2ff; color: #3730a3; border-left: 4px solid #4f46e5 !important; border-radius: 10px;">
+        <i class="bx bx-info-circle font-size-20 mt-0.5"></i>
+        <div class="font-size-13">
+            <strong>{{ $omittedCount }} Existing Record(s) Omitted from Sheet:</strong>
+            Omitted rows are <strong>never removed</strong>—they remain active and untouched in your records. To remove an unused ingredient, set its <code>Action</code> column to <code>DELETE</code>.
         </div>
     </div>
+@endif
 
-    <div class="col-sm-6 col-xl-3">
-        <div class="card border-0 shadow-sm h-100" style="border-radius: 12px; border-left: 4px solid {{ $summary['error'] > 0 ? '#ef4444' : '#cbd5e1' }} !important;">
-            <div class="card-body p-3">
-                <div class="d-flex align-items-center justify-content-between">
-                    <div>
-                        <span class="text-muted text-uppercase fw-semibold font-size-11">Validation Warnings</span>
-                        <h3 class="fw-bold mb-0 mt-1 {{ $summary['error'] > 0 ? 'text-danger' : 'text-muted' }}">{{ $summary['error'] }}</h3>
-                        <small class="text-muted font-size-11">{{ $summary['error'] > 0 ? 'Requires attention' : 'All clean' }}</small>
-                    </div>
-                    <div class="bg-soft-danger text-danger rounded-circle p-3 font-size-20">
-                        <i class="bx bx-error-alt"></i>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
+{{-- ACTION & FILTER TOOLBAR --}}
+@include('admin.erp.excel.partials.action-toolbar')
 
-{{-- =====================================================
-     CONFIRMATION ACTION TOOLBAR
-     ===================================================== --}}
-<div class="card border-0 shadow-sm mb-4 bg-white" style="border-radius: 12px;">
-    <div class="card-body p-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
-        <div class="d-flex align-items-center gap-2">
-            <span class="font-size-12 fw-bold text-muted text-uppercase me-1">Filter View:</span>
-            <button type="button" class="btn btn-sm btn-dark preview-filter-btn" onclick="filterRows('all')">
-                All ({{ $summary['total'] }})
-            </button>
-            @if($summary['create'] > 0)
-                <button type="button" class="btn btn-sm btn-outline-success preview-filter-btn" onclick="filterRows('create')">
-                    To Create ({{ $summary['create'] }})
-                </button>
-            @endif
-            @if($summary['update'] > 0)
-                <button type="button" class="btn btn-sm btn-outline-warning preview-filter-btn" onclick="filterRows('update')">
-                    To Update ({{ $summary['update'] }})
-                </button>
-            @endif
-            @if($summary['unchanged'] > 0)
-                <button type="button" class="btn btn-sm btn-outline-secondary preview-filter-btn" onclick="filterRows('unchanged')">
-                    Unchanged ({{ $summary['unchanged'] }})
-                </button>
-            @endif
-            @if($summary['error'] > 0)
-                <button type="button" class="btn btn-sm btn-outline-danger preview-filter-btn" onclick="filterRows('error')">
-                    Warnings ({{ $summary['error'] }})
-                </button>
-            @endif
-        </div>
-
-        <div class="d-flex align-items-center gap-2">
-            {{-- Cancel / Discard Form --}}
-            <form action="{{ route('admin.excel.cancel', $token) }}" method="POST" onsubmit="return confirm('Are you sure you want to discard this upload? No changes will be applied.');">
-                @csrf
-                <button type="submit" class="btn btn-light rounded-pill px-3 font-size-12 fw-medium">
-                    <i class="bx bx-x me-1"></i> Discard Upload
-                </button>
-            </form>
-
-            {{-- Confirm & Commit Form --}}
-            <form action="{{ route('admin.excel.commit', $token) }}" method="POST" onsubmit="return confirm('Confirm and commit these changes into the database?');">
-                @csrf
-                <button type="submit" class="btn btn-success rounded-pill px-4 font-size-12 fw-bold shadow-sm" {{ ($summary['create'] === 0 && $summary['update'] === 0) ? 'disabled' : '' }}>
-                    <i class="bx bx-check-double me-1 font-size-14"></i> Confirm &amp; Apply Changes ({{ $summary['create'] + $summary['update'] }})
-                </button>
-            </form>
-        </div>
-    </div>
-</div>
-
-{{-- =====================================================
-     DETAILED DIFF & IMPACT TABLE
-     ===================================================== --}}
-<div class="card border-0 shadow-sm" style="border-radius: 12px; overflow: hidden;">
-    <div class="card-header bg-white py-3 border-bottom d-flex align-items-center justify-content-between">
+{{-- DETAILED DIFF & IMPACT TABLE --}}
+<div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: hidden;">
+    <div class="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
         <div>
-            <h6 class="fw-bold mb-0 font-size-14 text-dark">Detected Database Differences</h6>
-            <p class="text-muted font-size-11 mb-0">Review before confirming commit. Changes are displayed side-by-side.</p>
+            <h6 class="fw-bold mb-0 font-size-14 text-dark">Detected Changes &amp; Impact</h6>
+            <p class="text-muted font-size-11 mb-0">Review proposed updates, removal eligibility, blocking errors, and omitted items before confirming.</p>
         </div>
-        <span class="font-size-11 text-muted">Showing {{ count($items) }} analyzed rows</span>
+        <span class="badge bg-light text-secondary border font-size-11 px-2.5 py-1 rounded-pill">
+            {{ count($items) }} total items analyzed
+        </span>
     </div>
 
     <div class="card-body p-0">
@@ -256,52 +113,31 @@
             <table class="table table-hover align-middle mb-0" id="diffTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 50px;" class="text-center font-size-11 text-uppercase text-muted">#</th>
-                        <th style="width: 220px;" class="font-size-11 text-uppercase text-muted">Record Identifier</th>
-                        <th style="width: 130px;" class="text-center font-size-11 text-uppercase text-muted">Operation</th>
-                        <th class="font-size-11 text-uppercase text-muted">Proposed Changes &amp; Field Diffs</th>
-                        <th style="width: 280px;" class="font-size-11 text-uppercase text-muted">Impact / Context</th>
+                        <th style="width: 75px;" class="text-center font-size-11 text-uppercase text-muted">Row</th>
+                        <th style="width: 210px;" class="font-size-11 text-uppercase text-muted">Record Identifier</th>
+                        <th style="width: 170px;" class="text-center font-size-11 text-uppercase text-muted">Operation</th>
+                        <th class="font-size-11 text-uppercase text-muted">Proposed Changes &amp; Details</th>
+                        <th style="width: 270px;" class="font-size-11 text-uppercase text-muted">Impact / Context</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @forelse($items as $idx => $item)
+                    @forelse($items as $item)
                         <tr class="diff-row diff-type-{{ $item['action'] }}">
-                            <td class="text-center text-muted font-size-12 fw-medium">{{ $idx + 1 }}</td>
+                            <td class="text-center text-muted font-size-12 fw-semibold">
+                                @if(!empty($item['excel_row']))
+                                    <span class="badge bg-light text-dark border font-size-11">Row {{ $item['excel_row'] }}</span>
+                                @else
+                                    <span class="text-muted font-size-11">DB</span>
+                                @endif
+                            </td>
                             <td>
                                 <span class="fw-bold text-dark font-size-13 d-block">{{ $item['identifier'] }}</span>
                             </td>
                             <td class="text-center">
-                                @if($item['action'] === 'create')
-                                    <span class="diff-badge-create"><i class="bx bx-plus"></i> CREATE</span>
-                                @elseif($item['action'] === 'update')
-                                    <span class="diff-badge-update"><i class="bx bx-sync"></i> UPDATE</span>
-                                @elseif($item['action'] === 'unchanged')
-                                    <span class="diff-badge-unchanged"><i class="bx bx-check"></i> NO CHANGE</span>
-                                @elseif($item['action'] === 'error')
-                                    <span class="diff-badge-error"><i class="bx bx-x"></i> ERROR</span>
-                                @endif
+                                @include('admin.erp.excel.partials.operation-badge', ['action' => $item['action']])
                             </td>
                             <td>
-                                @if($item['action'] === 'error')
-                                    <div class="text-danger font-size-12 fw-medium">
-                                        <i class="bx bx-error-circle me-1"></i> {{ $item['error'] }}
-                                    </div>
-                                @elseif($item['action'] === 'unchanged')
-                                    <span class="text-muted font-size-12 fst-italic">No modifications detected. Current database values match Excel values.</span>
-                                @else
-                                    <div class="d-flex flex-column gap-1">
-                                        @foreach($item['diffs'] as $diff)
-                                            <div class="diff-field-pill">
-                                                <span class="fw-semibold text-dark me-2">{{ $diff['field'] }}:</span>
-                                                @if($diff['old'] !== '-')
-                                                    <span class="diff-old-val">{{ $diff['old'] }}</span>
-                                                    <i class="bx bx-right-arrow-alt mx-1 text-muted"></i>
-                                                @endif
-                                                <span class="diff-new-val">{{ $diff['new'] }}</span>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                @endif
+                                @include('admin.erp.excel.partials.diff-details', ['item' => $item])
                             </td>
                             <td>
                                 <span class="text-muted font-size-12">{{ $item['details'] ?? '-' }}</span>
@@ -321,21 +157,15 @@
     </div>
 </div>
 
-<script>
-function filterRows(type) {
-    const rows = document.querySelectorAll('.diff-row');
-    const buttons = document.querySelectorAll('.preview-filter-btn');
+@include('admin.erp.excel.partials.discard-confirm-modal')
 
-    buttons.forEach(btn => btn.classList.remove('btn-dark'));
-    event.target.classList.add('btn-dark');
+@if($deleteEligibleCount > 0 && $blockingErrorCount === 0)
+    @include('admin.erp.excel.partials.delete-confirm-modal')
+@elseif($blockingErrorCount === 0 && $actionableCount > 0)
+    @include('admin.erp.excel.partials.commit-confirm-modal')
+@endif
+@endsection
 
-    rows.forEach(row => {
-        if (type === 'all' || row.classList.contains('diff-type-' + type)) {
-            row.style.display = '';
-        } else {
-            row.style.display = 'none';
-        }
-    });
-}
-</script>
+@section('scripts')
+<script src="{{ asset('assets/js/pages/excel-preview.init.js') }}?v={{ file_exists(public_path('assets/js/pages/excel-preview.init.js')) ? filemtime(public_path('assets/js/pages/excel-preview.init.js')) : '1.0.0' }}"></script>
 @endsection

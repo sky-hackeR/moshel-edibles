@@ -111,14 +111,14 @@ class ExcelBulkController extends Controller
             Cache::forget('excel_staging_' . $token);
         }
 
-        alert()->info('Upload Cancelled', 'The bulk upload was discarded. No database changes were made.');
+        alert()->info('Upload Cancelled', 'The uploaded workbook was discarded. No changes were made to your records.');
         return $this->redirectToDomainIndex($staged['domain'] ?? 'home');
     }
 
     /**
      * Commit confirmed changes to the database
      */
-    public function commit($token)
+    public function commit(Request $request, $token)
     {
         $staged = Cache::get('excel_staging_' . $token);
         if (!$staged || !file_exists($staged['file_path'])) {
@@ -129,6 +129,21 @@ class ExcelBulkController extends Controller
         $domain   = $staged['domain'];
         $filePath = $staged['file_path'];
         $analysis = $staged['analysis'];
+        $summary  = $analysis['summary'] ?? [];
+
+        // Server-side enforcement: block commit if preview detected blocking errors
+        $blockingErrorCount = (int) ($summary['error'] ?? 0) + (int) ($summary['delete_blocked'] ?? 0);
+        if ($blockingErrorCount > 0) {
+            alert()->error('Commit Blocked', "Cannot commit while {$blockingErrorCount} blocking error(s) exist. Fix the errors in Excel and re-upload.")->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
+        }
+
+        // Server-side enforcement: require explicit deletion confirmation if eligible deletions exist
+        $deleteEligibleCount = (int) ($summary['delete_eligible'] ?? 0);
+        if ($deleteEligibleCount > 0 && $request->input('confirm_deletions') !== '1') {
+            alert()->warning('Deletion Confirmation Required', "Please explicitly confirm the {$deleteEligibleCount} deletion(s) before committing.")->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
+        }
 
         try {
             switch ($domain) {
@@ -164,8 +179,16 @@ class ExcelBulkController extends Controller
             @unlink($filePath);
             Cache::forget('excel_staging_' . $token);
 
-            $summary = $analysis['summary'];
-            $msg = "Changes applied successfully: {$summary['update']} updated, {$summary['create']} created, {$summary['unchanged']} unchanged.";
+            if ($domain === 'ingredients' && isset($import)) {
+                $sheet = $import->getDataSheetImport();
+                $msg = "Ingredients applied: {$sheet->createdCount} created, {$sheet->updatedCount} updated, {$sheet->deletedCount} deleted, {$sheet->unchangedCount} unchanged.";
+                if (!empty($sheet->errorsList)) {
+                    $msg .= " Warnings: " . implode('; ', array_slice($sheet->errorsList, 0, 3));
+                }
+            } else {
+                $summary = $analysis['summary'];
+                $msg = "Changes applied successfully: {$summary['update']} updated, {$summary['create']} created, {$summary['unchanged']} unchanged.";
+            }
             alert()->success('Bulk Import Confirmed', $msg)->persistent('Close');
         } catch (ExcelValidationException $e) {
             $this->handleValidationException($e);

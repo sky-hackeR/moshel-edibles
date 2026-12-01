@@ -278,13 +278,16 @@
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkStockInModal',
     'title' => 'Stock-In & Supplier Purchases',
+    'subtitle' => 'Record bulk raw material deliveries and recalculate average costs',
+    'icon' => 'bx-cart-add',
+    'accent' => '#0D9488',
     'downloadRoute' => route('admin.excel.stockIn.download'),
     'uploadRoute' => route('admin.excel.stockIn.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Supplier invoice rules, date parsing, and weighted-costing explanation.',
-        'Ingredients Reference' => 'Master list of raw materials, system IDs, and current stock.',
-        'Purchase Units' => 'Recognized packaging units (bag-50kg, carton, kg) and multiplier ratios.',
-        'Data Entry' => 'Invoice lines template. Groups rows by supplier into purchase vouchers.',
+        'Instructions & Rules' => 'Supplier invoice rules, date formats, and average-costing guide.',
+        'Ingredients Reference' => 'Master list of active raw materials and current stock.',
+        'Purchase Units' => 'Recognized packaging units (kg, pcs, bag) and conversion ratios.',
+        'Data Entry' => 'Invoice lines sheet. Groups rows by date & supplier into vouchers.',
     ]
 ])
 

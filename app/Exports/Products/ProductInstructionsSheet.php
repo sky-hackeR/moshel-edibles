@@ -16,64 +16,82 @@ class ProductInstructionsSheet implements WithTitle, WithStyles
 
     public function styles(Worksheet $sheet)
     {
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:F1', 'MOSHEL ERP — FINISHED PRODUCTS BULK IMPORT/EXPORT GUIDE');
+        ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_GUIDE);
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — FINISHED PRODUCTS & PRICING GUIDE', 'How to review, add, and update your retail product catalogue');
 
-        // Section Headers
-        $sheet->setCellValue('A3', '1. WORKBOOK STRUCTURE');
-        $sheet->getStyle('A3')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applyNoticeBox(
+            $sheet,
+            'A3:E3',
+            'IMPORTANT: Updating prices or details here never overwrites your current finished-goods stock counts. New products always start with 0 stock.',
+            'info'
+        );
+
+        ExcelStyleHelper::applySectionHeader($sheet, 'A5:E5', '1. WORKSHEET OVERVIEW');
 
         $structureInfo = [
-            'Sheet 1: Instructions & Rules — This guide with validation constraints and pricing guidelines.',
-            'Sheet 2: Live DB Snapshot — Current real-time product catalog, current stock on hand, and price list.',
-            'Sheet 3: Data Entry — The upload sheet. Add new finished goods or update prices/status in bulk.',
+            ['Instructions & Rules', 'This guide explaining column rules and pricing guidelines.'],
+            ['Live DB Snapshot', 'Read-only overview of your current product catalogue, stock on hand, and recipe status.'],
+            ['Data Entry', 'Your working sheet. Add new finished products or update prices and availability.'],
         ];
-        foreach ($structureInfo as $i => $text) {
-            $sheet->setCellValue('A' . (4 + $i), '• ' . $text);
+        foreach ($structureInfo as $i => $row) {
+            $r = 6 + $i;
+            $sheet->setCellValue("A{$r}", $row[0]);
+            $sheet->setCellValue("B{$r}", $row[1]);
+            $sheet->mergeCells("B{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setBold(true)->setSize(10);
+            $sheet->getStyle("B{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        $sheet->setCellValue('A8', '2. COLUMN DEFINITIONS (DATA ENTRY SHEET)');
-        $sheet->getStyle('A8')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A10:E10', '2. DATA ENTRY COLUMNS');
 
-        $sheet->setCellValue('A10', 'Column');
-        $sheet->setCellValue('B10', 'Field Name');
-        $sheet->setCellValue('C10', 'Required?');
-        $sheet->setCellValue('D10', 'Allowed Values');
-        $sheet->setCellValue('E10', 'Description & Business Logic');
-        ExcelStyleHelper::applyHeaderStyle($sheet, 'A10:E10');
+        $sheet->fromArray(['Column', 'Field Name', 'Required?', 'Allowed Values', 'How It Works'], null, 'A11');
+        ExcelStyleHelper::applyHeaderStyle($sheet, 'A11:E11');
 
         $columns = [
-            ['A', 'id', 'Optional', 'Number or Blank', 'Leave BLANK to create a new product. Keep existing ID to update prices or details.'],
-            ['B', 'product_name', 'REQUIRED', 'Text (Max 190)', 'The finished retail product name (e.g., "Family Loaf 800g", "Meat Pie Deluxe").'],
-            ['C', 'sales_unit', 'REQUIRED', 'Text (e.g., Loaf, Pcs, Box, Pack)', 'The packaging or selling unit displayed on POS and customer receipts.'],
-            ['D', 'selling_price', 'REQUIRED', 'Positive Number (e.g., 1500)', 'The retail selling price in Naira (₦). Must be >= 0.'],
-            ['E', 'is_active', 'REQUIRED', '1 or 0 (or YES/NO)', '1 = Available for POS and Storefront, 0 = Inactive/Hidden.'],
+            ['A', 'id', 'Optional', 'Number or Blank', 'Leave BLANK to add a new product. Keep the existing reference to update prices or details.'],
+            ['B', 'product_name', 'REQUIRED', 'Text (Max 190 chars)', 'The finished retail product name (e.g., "Family Loaf 800g", "Meat Pie Deluxe").'],
+            ['C', 'sales_unit', 'REQUIRED', 'Text (e.g., Loaf, Pcs, Box)', 'The selling unit printed on POS and customer receipts.'],
+            ['D', 'selling_price', 'REQUIRED', 'Number >= 0', 'The retail selling price in Naira (₦).'],
+            ['E', 'is_active', 'REQUIRED', '1 or 0 (or YES / NO)', '1 = Available on POS and Storefront. 0 = Inactive / Hidden.'],
         ];
 
         foreach ($columns as $idx => $row) {
-            $rowNum = 11 + $idx;
-            $sheet->setCellValue("A{$rowNum}", $row[0]);
-            $sheet->setCellValue("B{$rowNum}", $row[1]);
-            $sheet->setCellValue("C{$rowNum}", $row[2]);
-            $sheet->setCellValue("D{$rowNum}", $row[3]);
-            $sheet->setCellValue("E{$rowNum}", $row[4]);
+            $rowNum = 12 + $idx;
+            $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
+        ExcelStyleHelper::applyDataTableStyle($sheet, 12, 16, 'A', 'E', true);
+        for ($r = 12; $r <= 16; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(26);
+            $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
+        }
 
-        $sheet->setCellValue('A18', '3. BUSINESS RULES & STOCK LOGIC');
-        $sheet->getStyle('A18')->getFont()->setBold(true)->setSize(12);
+        ExcelStyleHelper::applySectionHeader($sheet, 'A18:E18', '3. CATALOGUE & STOCK RULES');
 
         $rules = [
-            '1. Stock-on-Hand: Importing products does not directly overwrite stock counts (stock is incremented via Production batches or Opening Stock audits). Newly created products start with 0 stock.',
-            '2. Recipes Link: After importing products, you can configure their Bills of Materials in the Recipes module so ingredient deduction is automated upon production.',
-            '3. Unique Names: Each product must have a distinct name to avoid confusing POS cashiers and customers.',
+            '• Stock Protection: Stock on hand is updated through Production runs or Opening Stock counts—not from this sheet.',
+            '• Recipe Linking: After adding products, configure their ingredient formulas in the Recipes module.',
+            '• Unique Names: Use distinct product names so cashiers and customers can identify items easily.',
         ];
 
         foreach ($rules as $i => $rule) {
-            $sheet->setCellValue('A' . (19 + $i), $rule);
+            $r = 19 + $i;
+            $sheet->setCellValue("A{$r}", $rule);
+            $sheet->mergeCells("A{$r}:E{$r}");
+            $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setSize(10);
+            $sheet->getRowDimension($r)->setRowHeight(20);
         }
 
-        ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'E');
-        $sheet->getColumnDimension('E')->setWidth(50);
+        $sheet->getColumnDimension('A')->setWidth(18);
+        $sheet->getColumnDimension('B')->setWidth(22);
+        $sheet->getColumnDimension('C')->setWidth(24);
+        $sheet->getColumnDimension('D')->setWidth(24);
+        $sheet->getColumnDimension('E')->setWidth(58);
+
+        ExcelStyleHelper::configurePrintSetup($sheet, true);
+        $sheet->getProtection()->setSheet(true);
 
         return [];
     }

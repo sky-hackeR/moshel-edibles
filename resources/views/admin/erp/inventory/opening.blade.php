@@ -307,13 +307,16 @@
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkOpeningStockModal',
-    'title' => 'Opening Stock & Physical Reconciliation',
+    'title' => 'Opening Stock & Stock-Take',
+    'subtitle' => 'Reconcile physical warehouse counts with your current stock balances',
+    'icon' => 'bx-clipboard',
+    'accent' => '#D97706',
     'downloadRoute' => route('admin.excel.openingStock.download'),
     'uploadRoute' => route('admin.excel.openingStock.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Guide on physical stock count calibration and audit records.',
-        'Current Ledger Snapshot' => 'Real-time ledger of all products and raw materials with current balances.',
-        'Data Entry' => 'Active template. Pre-populated with inventory for physical count entry.',
+        'Instructions & Rules' => 'Guide on physical stock count calibration and audit logging.',
+        'Current Stock Balances' => 'Read-only list of all products and raw materials with current balances.',
+        'Data Entry' => 'Stock-take sheet pre-populated for entering physical counts.',
     ]
 ])
 
