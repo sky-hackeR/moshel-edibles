@@ -112,6 +112,7 @@ class ProductionController extends Controller
     public function productionHistory() {
         $history = Production::with(['product', 'items.ingredient', 'staff', 'admin'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
         return view('admin.erp.production.history', [

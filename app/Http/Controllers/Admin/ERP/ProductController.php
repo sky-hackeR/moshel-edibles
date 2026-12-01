@@ -43,7 +43,7 @@ use Carbon\Carbon;
 class ProductController extends Controller
 {
     public function products(){
-        $products = Product::with(['recipe', 'storeProduct'])->latest()->get();
+        $products = Product::with(['recipe', 'storeProduct'])->latest('created_at')->latest('id')->get();
         return view('admin.erp.products.index', [
             'products' => $products,
         ]);

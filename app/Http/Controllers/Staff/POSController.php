@@ -112,7 +112,8 @@ class POSController extends Controller
         $sales = Sale::where('user_id', Auth::guard('staff')->id())
                     ->where('user_type', 'staff')
                     ->with(['items.product'])
-                    ->latest()
+                    ->latest('created_at')
+                    ->latest('id')
                     ->get();
         return view('staff.sales.history', ['sales' => $sales]);
     }

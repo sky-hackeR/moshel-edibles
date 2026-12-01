@@ -58,6 +58,9 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkProductsModal">
+                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                </button>
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addProduct">
                     <i class="bx bx-plus me-1 font-size-14"></i> Add Product
                 </button>
@@ -310,5 +313,17 @@
      ===================================================== --}}
 @include('admin.erp.partials.modals.products.product-modals')
 @include('admin.erp.partials.modals.products.add-product-modal')
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkProductsModal',
+    'title' => 'Products & Finished Goods',
+    'downloadRoute' => route('admin.excel.products.download'),
+    'uploadRoute' => route('admin.excel.products.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'Pricing validations, required fields, and catalog rules.',
+        'Live DB Snapshot' => 'Live catalog listing with selling prices, recipes, and stock on hand.',
+        'Data Entry' => 'Active upload sheet for bulk adding or updating retail products.',
+    ]
+])
 
 @endsection

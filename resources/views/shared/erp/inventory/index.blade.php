@@ -376,7 +376,7 @@
                             @endif
 
                             {{-- LAST ACTIVITY --}}
-                            <td>
+                            <td data-order="{{ $inventory->updated_at->timestamp }}">
                                 <div class="text-dark font-size-12" title="{{ $inventory->updated_at->format('M d, Y h:i A') }}">
                                     <i class="mdi mdi-clock-outline me-1 text-muted"></i>{{ $inventory->updated_at->diffForHumans() }}
                                 </div>

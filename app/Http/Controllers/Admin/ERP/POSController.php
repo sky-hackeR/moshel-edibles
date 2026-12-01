@@ -117,7 +117,7 @@ class POSController extends Controller
    
 
     public function salesHistory(){
-        $sales = Sale::with(['items.product'])->latest()->get();
+        $sales = Sale::with(['items.product'])->latest('created_at')->latest('id')->get();
         return view('admin.erp.sales.history', ['sales' => $sales]);
     }
 

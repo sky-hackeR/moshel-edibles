@@ -37,7 +37,8 @@ class OpeningStockController extends Controller
                 'ingredient.baseUnit',
                 'admin'
             ])
-            ->latest()
+            ->latest('created_at')
+            ->latest('id')
             ->get();
 
         return view('admin.erp.inventory.opening', [

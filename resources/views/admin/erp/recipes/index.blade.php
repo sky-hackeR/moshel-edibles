@@ -60,6 +60,9 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkRecipesModal">
+                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                </button>
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addRecipe">
                     <i class="bx bx-plus me-1 font-size-14"></i> Add Recipe
                 </button>
@@ -363,5 +366,18 @@ function addRecipeRow(containerId) {
     tbody.appendChild(row);
 }
 </script>
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkRecipesModal',
+    'title' => 'Recipes & Bill of Materials (BOM)',
+    'downloadRoute' => route('admin.excel.recipes.download'),
+    'uploadRoute' => route('admin.excel.recipes.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'How to format product recipes, batch yields, and ingredient ratios.',
+        'Products Reference' => 'Master list of products and their current recipe configuration status.',
+        'Ingredients Reference' => 'Master list of raw materials, base measurement units, and stock.',
+        'Data Entry' => 'Active template. Enter multiple ingredient lines per product to define recipes.',
+    ]
+])
 
 @endsection

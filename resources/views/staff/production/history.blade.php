@@ -104,7 +104,7 @@
                                         <td class="text-muted font-size-12 fw-bold">
                                             {{ $loop->iteration }}
                                         </td>
-                                        <td>
+                                        <td data-order="{{ $record->created_at->timestamp }}">
                                             <div class="fw-bold text-dark font-size-13">
                                                 {{ $record->created_at->format('d M, Y') }}
                                             </div>

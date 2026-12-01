@@ -23,7 +23,10 @@
                     View registered storefront customers, account activity, contact details, and order history.
                 </p>
             </div>
-            <div class="page-title-right d-flex align-items-center gap-2">
+            <div class="page-title-right d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkCustomersModal">
+                    <i class="bx bxs-file-export me-1 align-middle"></i> Excel Bulk Workbook
+                </button>
                 <a href="{{ url('/admin/salesHistory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm font-size-12">
                     <i class="bx bx-receipt me-1 align-middle"></i> Sales &amp; Order History
                 </a>
@@ -223,7 +226,7 @@
                             </td>
 
                             {{-- REGISTRATION DATE --}}
-                            <td class="text-muted font-size-12">
+                            <td class="text-muted font-size-12" data-order="{{ optional($customer->created_at)->timestamp ?? 0 }}">
                                 {{ optional($customer->created_at)->format('d M, Y') }}
                             </td>
 
@@ -270,5 +273,17 @@
 
 {{-- MODALS: VIEW CUSTOMER & DELETE CONFIRMATION --}}
 @include('admin.store.customers.partials.customer-modals', ['customers' => $customers])
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkCustomersModal',
+    'title' => 'Customer Database & Accounts',
+    'downloadRoute' => route('admin.excel.customers.download'),
+    'uploadRoute' => route('admin.excel.customers.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'Contact field requirements, status definitions, and validation rules.',
+        'Customer Snapshot' => 'Live ledger of registered customer accounts, verification state, and dates.',
+        'Data Entry' => 'Active template for importing or updating customer records in bulk.',
+    ]
+])
 
 @endsection

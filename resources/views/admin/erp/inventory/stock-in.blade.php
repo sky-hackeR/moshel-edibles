@@ -44,6 +44,9 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkStockInModal">
+                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                </button>
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addStock">
                     <i class="bx bx-plus me-1 font-size-14"></i> Record New Purchase
                 </button>
@@ -165,7 +168,7 @@
                             </td>
 
                             {{-- REFERENCE & DATE --}}
-                            <td>
+                            <td data-order="{{ \Carbon\Carbon::parse($stock->purchase_date)->timestamp }}">
                                 <div>
                                     <span class="badge bg-primary-subtle text-primary font-monospace font-size-12 px-2 py-1">
                                         {{ $stock->reference }}
@@ -224,7 +227,7 @@
                             </td>
 
                             {{-- RECORDED BY --}}
-                            <td>
+                            <td data-order="{{ $stock->created_at->timestamp }}">
                                 <div class="text-dark font-size-12 fw-medium">
                                     <i class="mdi mdi-account-circle-outline me-1 text-primary"></i>{{ $stock->admin->name ?? 'System Admin' }}
                                 </div>
@@ -271,5 +274,18 @@
      DYNAMIC ROW ADDITION & COST CALCULATION JAVASCRIPT
      ===================================================== --}}
 @include('admin.erp.partials.scripts.stock-in-scripts')
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkStockInModal',
+    'title' => 'Stock-In & Supplier Purchases',
+    'downloadRoute' => route('admin.excel.stockIn.download'),
+    'uploadRoute' => route('admin.excel.stockIn.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'Supplier invoice rules, date parsing, and weighted-costing explanation.',
+        'Ingredients Reference' => 'Master list of raw materials, system IDs, and current stock.',
+        'Purchase Units' => 'Recognized packaging units (bag-50kg, carton, kg) and multiplier ratios.',
+        'Data Entry' => 'Invoice lines template. Groups rows by supplier into purchase vouchers.',
+    ]
+])
 
 @endsection

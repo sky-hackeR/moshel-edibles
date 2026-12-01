@@ -92,7 +92,10 @@
                     <li class="breadcrumb-item active">Opening Stock Ledger</li>
                 </ol>
             </div>
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkOpeningStockModal">
+                    <i class="bx bxs-file-export me-1"></i> Excel Reconciliation Workbook
+                </button>
                 <span class="badge bg-light text-dark border px-3 py-1.5 font-size-12 fw-medium">
                     <i class="bx bx-shield-quarter me-1 text-primary"></i> Audited Entry Protocol
                 </span>
@@ -223,7 +226,7 @@
                             </td>
 
                             {{-- DATE & OFFICER --}}
-                            <td>
+                            <td data-order="{{ $openingStock->created_at->timestamp }}">
                                 <span class="d-block fw-semibold text-dark">{{ $openingStock->created_at->format('d M, Y') }}</span>
                                 <small class="text-muted font-size-11">
                                     <i class="bx bx-user me-0.5 text-primary"></i>{{ optional($openingStock->admin)->name ?? 'Officer' }}
@@ -301,4 +304,17 @@
      DYNAMIC INTERACTIVE SIMULATORS JAVASCRIPT
      ===================================================== --}}
 @include('admin.erp.partials.scripts.opening-stock-scripts')
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkOpeningStockModal',
+    'title' => 'Opening Stock & Physical Reconciliation',
+    'downloadRoute' => route('admin.excel.openingStock.download'),
+    'uploadRoute' => route('admin.excel.openingStock.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'Guide on physical stock count calibration and audit records.',
+        'Current Ledger Snapshot' => 'Real-time ledger of all products and raw materials with current balances.',
+        'Data Entry' => 'Active template. Pre-populated with inventory for physical count entry.',
+    ]
+])
+
 @endsection

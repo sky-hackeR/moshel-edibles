@@ -67,6 +67,9 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkIngredientsModal">
+                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                </button>
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addIngredient">
                     <i class="bx bx-plus me-1 font-size-14"></i> Add Ingredient
                 </button>
@@ -337,5 +340,18 @@
      ===================================================== --}}
 @include('admin.erp.partials.modals.ingredients.ingredient-modals')
 @include('admin.erp.partials.modals.ingredients.add-ingredient-modal')
+
+@include('admin.erp.partials.modals.excel-bulk-modal', [
+    'modalId' => 'bulkIngredientsModal',
+    'title' => 'Ingredients & Raw Materials',
+    'downloadRoute' => route('admin.excel.ingredients.download'),
+    'uploadRoute' => route('admin.excel.ingredients.upload'),
+    'sheetsDesc' => [
+        'Instructions & Rules' => 'Step-by-step guidelines, validation rules, and business logic.',
+        'Live DB Snapshot' => 'Current inventory levels, unit costs, and low-stock alerts snapshot.',
+        'Data Entry' => 'The active upload template for inserting or updating ingredients.',
+        'Units Reference' => 'Master reference of all recognized units (g, kg, ml, pcs, etc.).',
+    ]
+])
 
 @endsection

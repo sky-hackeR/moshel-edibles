@@ -258,7 +258,7 @@
                             </td>
 
                             {{-- REFERENCE & DATE --}}
-                            <td>
+                            <td data-order="{{ optional($order->created_at)->timestamp ?? 0 }}">
                                 <strong class="d-block font-monospace text-primary font-size-13">{{ $order->reference_no }}</strong>
                                 <small class="text-muted"><i class="bx bx-time-five me-1"></i>{{ optional($order->created_at)->format('d M, Y H:i') }}</small>
                             </td>

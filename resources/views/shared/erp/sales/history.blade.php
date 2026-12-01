@@ -153,6 +153,11 @@
                 @endif
             </div>
             <div class="page-title-right d-flex gap-2">
+                @if($isAdmin)
+                    <a href="{{ route('admin.excel.salesAnalytics.download') }}" class="btn btn-outline-success rounded-pill px-3 fw-bold shadow-sm">
+                        <i class="bx bxs-file-export me-1"></i> Export Executive Excel
+                    </a>
+                @endif
                 <a href="{{ url('/' . $portal . '/pos') }}" class="btn btn-primary rounded-pill px-3 fw-bold">
                     <i class="bx bx-store me-1"></i> Open POS Terminal
                 </a>
@@ -370,7 +375,7 @@
                             }
                         @endphp
                         <tr @if($isAdmin) data-channel="{{ $channelType }}" @endif data-method="{{ $methodSlug }}">
-                            <td>
+                            <td data-order="{{ $sale->created_at->timestamp }}">
                                 <div class="fw-semibold text-dark">{{ $sale->created_at->format('d M, Y') }}</div>
                                 <small class="text-muted"><i class="bx bx-time-five me-1"></i>{{ $sale->created_at->format('H:i') }}</small>
                             </td>

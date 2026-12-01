@@ -22,7 +22,8 @@ class StoreController extends Controller
         $products = Product::with([
             'storeProduct.primaryImage',
         ])
-            ->latest()
+            ->latest('created_at')
+            ->latest('id')
             ->get();
 
         $totalErpProducts = Product::count();
