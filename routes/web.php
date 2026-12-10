@@ -179,6 +179,44 @@ Route::group(['prefix' => 'admin'], function () {
   Route::post('/store/products/{product:slug}/images/add', [App\Http\Controllers\Admin\Store\StoreController::class,'addImage'])->name('store.product.image.add')->middleware(['auth:admin']);
   Route::patch('/store/products/{product:slug}/images/{image:uuid}/primary', [App\Http\Controllers\Admin\Store\StoreController::class,'setPrimaryImage'])->name('store.product.image.primary')->middleware(['auth:admin']);
   Route::delete('/store/products/{product:slug}/images/{image:uuid}/delete', [App\Http\Controllers\Admin\Store\StoreController::class,'deleteImage'])->name('store.product.image.delete')->middleware(['auth:admin']);
+
+  // =====================================================
+  // EXCEL MULTI-SHEET BULK OPERATIONS
+  // =====================================================
+  Route::prefix('excel')->name('admin.excel.')->middleware(['auth:admin'])->group(function () {
+      // Ingredients
+      Route::get('/ingredients/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadIngredients'])->name('ingredients.download');
+      Route::post('/ingredients/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadIngredients'])->name('ingredients.upload');
+
+      // Products
+      Route::get('/products/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadProducts'])->name('products.download');
+      Route::post('/products/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadProducts'])->name('products.upload');
+
+      // Stock In
+      Route::get('/stock-in/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadStockIn'])->name('stockIn.download');
+      Route::post('/stock-in/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadStockIn'])->name('stockIn.upload');
+
+      // Recipes
+      Route::get('/recipes/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadRecipes'])->name('recipes.download');
+      Route::post('/recipes/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadRecipes'])->name('recipes.upload');
+
+      // Opening Stock / Physical Reconciliation
+      Route::get('/opening-stock/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadOpeningStock'])->name('openingStock.download');
+      Route::post('/opening-stock/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadOpeningStock'])->name('openingStock.upload');
+
+      // Sales Analytics
+      Route::get('/sales-analytics/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadSalesAnalytics'])->name('salesAnalytics.download');
+
+      // Customers
+      Route::get('/customers/download', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'downloadCustomers'])->name('customers.download');
+      Route::post('/customers/upload', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'uploadCustomers'])->name('customers.upload');
+
+      // Staged Dry-Run Preview & Confirmation Gate
+      Route::get('/preview/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'preview'])->name('preview');
+      Route::post('/preview/{token}/row', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'updateRow'])->name('preview.updateRow');
+      Route::post('/commit/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'commit'])->name('commit');
+      Route::post('/cancel/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'cancel'])->name('cancel');
+  });
 });
 
 Route::group(['prefix' => 'staff'], function () {

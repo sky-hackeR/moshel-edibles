@@ -93,7 +93,7 @@ class ProductionController extends Controller
                                         ->count()
         ];
 
-        return view('admin.erp.production', [
+        return view('admin.erp.production.index', [
             'products' => $products,
             'stats' => $stats,
             'productionMatrix' => $productionMatrix,
@@ -112,9 +112,10 @@ class ProductionController extends Controller
     public function productionHistory() {
         $history = Production::with(['product', 'items.ingredient', 'staff', 'admin'])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
-        return view('admin.erp.productionHistory', [
+        return view('admin.erp.production.history', [
             'history' => $history,
         ]);
     }

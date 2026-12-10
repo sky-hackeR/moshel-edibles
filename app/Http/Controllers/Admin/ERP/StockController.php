@@ -32,9 +32,10 @@ class StockController extends Controller
     public function inventory() {
         $inventories = Inventory::with(['ingredient.baseUnit'])
             ->orderBy('updated_at', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
-        return view('admin.erp.inventory', [
+        return view('admin.erp.inventory.index', [
             'inventories' => $inventories,
         ]);
     }
@@ -49,7 +50,8 @@ class StockController extends Controller
                 'items.unit',
                 'admin',
             ])
-            ->latest()
+            ->latest('created_at')
+            ->latest('id')
             ->get();
 
         $stats = [
@@ -58,10 +60,10 @@ class StockController extends Controller
                         ->whereYear('created_at', now()->year)
                         ->sum('total_price'),
             'items' => StockInItem::whereDate('created_at', today())->count(),
-            'last'  => StockIn::latest()->value('purchase_date'),
+            'last'  => StockIn::latest('created_at')->latest('id')->value('purchase_date'),
         ];
 
-        return view('admin.erp.stockIn', [
+        return view('admin.erp.inventory.stock-in', [
             'ingredients' => Ingredient::where('is_active', true)->get(),
             'units'       => Unit::where('use_for_purchase', true)->where('is_active', true)->get(),
             'stockIns'    => $stockIns,

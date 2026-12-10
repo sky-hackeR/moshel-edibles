@@ -46,7 +46,7 @@ class IngredientController extends Controller
         $ingredients = Ingredient::with(['baseUnit', 'inventory', 'recipeItems'])->get();
         $units = Unit::active()->whereColumn('symbol', 'base_unit')->get();
 
-        return view('admin.erp.ingredients', [
+        return view('admin.erp.ingredients.index', [
             'ingredients' => $ingredients,
             'units' => $units,
         ]);
@@ -143,13 +143,13 @@ class IngredientController extends Controller
         $ingredient = Ingredient::findOrFail($request->ingredient_id);
         $user = Auth::user();
 
-        // Safety check 1: Inventory Records
-        if ($ingredient->inventory()->exists()) {
-            $reason = 'Ingredient has associated inventory records.';
+        // Safety check 1: Active Inventory Stock (> 0)
+        if ($ingredient->inventory()->where('quantity', '>', 0)->exists()) {
+            $reason = 'Ingredient has active inventory stock.';
             
             $this->sendDeletionAlert($ingredient, $user, $reason);
 
-            alert()->error('Forbidden', 'Ingredient has inventory records and cannot be deleted')->persistent('Close');
+            alert()->error('Forbidden', 'Ingredient has active stock in inventory and cannot be deleted')->persistent('Close');
             return redirect()->back();
         }
 
@@ -163,6 +163,8 @@ class IngredientController extends Controller
             return redirect()->back();
         }
 
+        // Clean up any 0-quantity initialized inventory row before soft-deleting
+        $ingredient->inventory()->where('quantity', '<=', 0)->delete();
         $ingredient->delete();
 
         alert()->success('Deleted', 'Ingredient deleted successfully')->persistent('Close');

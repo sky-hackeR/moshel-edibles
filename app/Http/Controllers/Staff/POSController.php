@@ -29,7 +29,7 @@ class POSController extends Controller
             ->orderBy('name', 'asc')
             ->get();
             
-        return view('staff.pos', ['products' => $products]);
+        return view('staff.sales.pos', ['products' => $products]);
     }
 
     public function processSale(Request $request) {
@@ -112,9 +112,10 @@ class POSController extends Controller
         $sales = Sale::where('user_id', Auth::guard('staff')->id())
                     ->where('user_type', 'staff')
                     ->with(['items.product'])
-                    ->latest()
+                    ->latest('created_at')
+                    ->latest('id')
                     ->get();
-        return view('staff.salesHistory', ['sales' => $sales]);
+        return view('staff.sales.history', ['sales' => $sales]);
     }
 
     public function getSaleDetails(string $reference) {
