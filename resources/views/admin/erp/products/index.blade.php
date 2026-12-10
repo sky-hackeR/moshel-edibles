@@ -323,9 +323,9 @@
     'downloadRoute' => route('admin.excel.products.download'),
     'uploadRoute' => route('admin.excel.products.upload'),
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Pricing rules, required fields, and catalogue guidelines.',
+        'Instructions & Rules' => 'Pricing rules, Action dropdown guide, and removal safeguards.',
         'Current Catalog Overview' => 'Read-only product listing with selling prices, recipes, and stock.',
-        'Data Entry' => 'Active sheet for adding new products or updating prices.',
+        'Data Entry' => 'Guided catalogue workspace with Action/Status dropdowns & live row indicators.',
     ]
 ])
 

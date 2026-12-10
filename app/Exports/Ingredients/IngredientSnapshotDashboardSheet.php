@@ -108,6 +108,39 @@ class IngredientSnapshotDashboardSheet implements WithTitle, WithStyles
 
         $sheet->freezePane('A7');
         $sheet->setAutoFilter("A6:H" . max(7, $lastRow));
+
+        $archived = Ingredient::onlyTrashed()->with(['baseUnit'])->orderBy('deleted_at', 'desc')->get();
+        if ($archived->isNotEmpty()) {
+            $baseRow   = max(6, $lastRow);
+            $secRow    = $baseRow + 2;
+            $hdrRow    = $baseRow + 3;
+            $archStart = $baseRow + 4;
+
+            ExcelStyleHelper::applySectionHeader($sheet, "A{$secRow}:H{$secRow}", 'ARCHIVED / DELETED INGREDIENTS (SET ACTION TO "RESTORE" IN DATA ENTRY TO UNARCHIVE)');
+            $sheet->fromArray(['Ref', 'Ingredient Name', 'Base Unit', 'Archived On', 'Reorder Level', 'Status', '', 'How to Unarchive'], null, "A{$hdrRow}");
+            ExcelStyleHelper::applyHeaderStyle($sheet, "A{$hdrRow}:H{$hdrRow}");
+
+            $r = $archStart;
+            foreach ($archived as $ing) {
+                $sheet->setCellValue("A{$r}", $ing->id);
+                $sheet->setCellValue("B{$r}", $ing->name);
+                $sheet->setCellValue("C{$r}", $ing->baseUnit->symbol ?? '-');
+                $sheet->setCellValue("D{$r}", $ing->deleted_at ? $ing->deleted_at->format('d M Y H:i') : '-');
+                $sheet->setCellValue("E{$r}", $ing->reorder_level !== null ? (float) $ing->reorder_level : '-');
+                $sheet->setCellValue("F{$r}", 'Archived');
+                $sheet->setCellValue("G{$r}", '');
+                $sheet->setCellValue("H{$r}", 'Use Action = RESTORE');
+                $r++;
+            }
+            $archEnd = $r - 1;
+            ExcelStyleHelper::applyDataTableStyle($sheet, $archStart, $archEnd, 'A', 'H', true);
+            $sheet->getStyle("A{$archStart}:A{$archEnd}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$archStart}:C{$archEnd}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("F{$archStart}:F{$archEnd}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_ACCENT_AMBER);
+            $sheet->getStyle("H{$archStart}:H{$archEnd}")->getFont()->getColor()->setRGB('6D28D9');
+            $sheet->getStyle("H{$archStart}:H{$archEnd}")->getFont()->setBold(true);
+        }
+
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'H');
         ExcelStyleHelper::configurePrintSetup($sheet, true, 6);
         $sheet->getProtection()->setSheet(true);

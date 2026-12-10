@@ -17,6 +17,7 @@ class IngredientDataSheetImport implements ToCollection, WithHeadingRow
 {
     public int $createdCount = 0;
     public int $updatedCount = 0;
+    public int $restoredCount = 0;
     public int $deletedCount = 0;
     public int $unchangedCount = 0;
     public int $skippedCount = 0;
@@ -50,7 +51,7 @@ class IngredientDataSheetImport implements ToCollection, WithHeadingRow
                     continue;
                 }
 
-                if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP'], true)) {
+                if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP', 'RESTORE'], true)) {
                     $blockingErrors[] = "Row {$excelRow}: Unsupported Action '{$rawAction}'.";
                     continue;
                 }
@@ -151,14 +152,68 @@ class IngredientDataSheetImport implements ToCollection, WithHeadingRow
                         $blockingErrors[] = "Row {$excelRow}: Internal ID #{$id} not found.";
                         continue;
                     }
-                    if ($ingredient->deleted_at !== null) {
+                    if ($ingredient->deleted_at !== null && $rawAction !== 'RESTORE') {
                         $blockingErrors[] = "Row {$excelRow}: Ingredient '{$ingredient->name}' is deleted and cannot be updated.";
                         continue;
                     }
+                } elseif ($rawAction === 'RESTORE') {
+                    $ingredient = Ingredient::onlyTrashed()
+                        ->get()
+                        ->first(function ($item) use ($normName, $name) {
+                            $itemNorm = preg_replace('/\s+/', ' ', trim(preg_replace('/[^a-z0-9\s]/', ' ', strtolower($item->name))));
+                            return $itemNorm === $normName || strtolower(trim($item->name)) === strtolower($name);
+                        });
                 } else {
                     $ingredient = Ingredient::whereRaw('LOWER(name) = ?', [strtolower($name)])
                         ->orWhere('slug', $slug)
                         ->first();
+                }
+
+                if ($rawAction === 'RESTORE') {
+                    if (!$ingredient || $ingredient->deleted_at === null) {
+                        $blockingErrors[] = "Row {$excelRow}: No archived ingredient matching '{$name}' was found to restore.";
+                        continue;
+                    }
+
+                    $conflict = Ingredient::withTrashed()
+                        ->where('id', '!=', $ingredient->id)
+                        ->where(function ($q) use ($name, $slug) {
+                            $q->whereRaw('LOWER(name) = ?', [strtolower($name)])
+                              ->orWhere('slug', $slug);
+                        })
+                        ->first();
+
+                    if ($conflict) {
+                        $blockingErrors[] = "Row {$excelRow}: Cannot restore '{$ingredient->name}' as '{$name}' — another record already uses that name.";
+                        continue;
+                    }
+
+                    $ingredient->restore();
+                    $ingredient->update([
+                        'name'          => $name,
+                        'slug'          => $slug,
+                        'base_unit_id'  => $unit->id,
+                        'reorder_level' => $reorder,
+                        'is_active'     => $isActive,
+                    ]);
+
+                    $existingInventory = Inventory::withTrashed()
+                        ->where('ingredient_id', $ingredient->id)
+                        ->first();
+                    if ($existingInventory) {
+                        if ($existingInventory->deleted_at !== null) {
+                            $existingInventory->restore();
+                        }
+                    } else {
+                        Inventory::create([
+                            'ingredient_id' => $ingredient->id,
+                            'quantity'      => 0,
+                            'average_cost'  => 0,
+                        ]);
+                    }
+
+                    $this->restoredCount++;
+                    continue;
                 }
 
                 if ($ingredient) {
@@ -215,10 +270,20 @@ class IngredientDataSheetImport implements ToCollection, WithHeadingRow
                         'is_active'     => $isActive,
                     ]);
 
-                    Inventory::firstOrCreate(
-                        ['ingredient_id' => $ingredient->id],
-                        ['quantity' => 0, 'average_cost' => 0]
-                    );
+                    $existingInventory = Inventory::withTrashed()
+                        ->where('ingredient_id', $ingredient->id)
+                        ->first();
+                    if ($existingInventory) {
+                        if ($existingInventory->deleted_at !== null) {
+                            $existingInventory->restore();
+                        }
+                    } else {
+                        Inventory::create([
+                            'ingredient_id' => $ingredient->id,
+                            'quantity'      => 0,
+                            'average_cost'  => 0,
+                        ]);
+                    }
 
                     $this->createdCount++;
                 }

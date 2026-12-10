@@ -5,7 +5,9 @@
                 <div>
                     <span class="text-muted text-uppercase fw-semibold font-size-11">New</span>
                     <h3 class="fw-bold mb-0 mt-1" style="color: #059669;">{{ $summary['create'] }}</h3>
-                    <small class="text-muted font-size-11">To create</small>
+                    <small class="text-muted font-size-11">
+                        To create{{ $restoreCount > 0 ? " · {$restoreCount} to restore" : '' }}
+                    </small>
                 </div>
                 <div class="preview-kpi-icon tone-create">
                     <i class="bx bx-plus-circle"></i>

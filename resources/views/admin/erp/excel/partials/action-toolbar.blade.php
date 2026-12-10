@@ -20,6 +20,11 @@
                     Updated ({{ $summary['update'] }})
                 </button>
             @endif
+            @if($restoreCount > 0)
+                <button type="button" class="preview-filter-btn" style="border-color: #d8b4fe; color: #7e22ce;" onclick="filterExcelPreviewRows('restore', this)">
+                    To Restore ({{ $restoreCount }})
+                </button>
+            @endif
             @if($deleteEligibleCount > 0)
                 <button type="button" class="preview-filter-btn" style="border-color: #fda4af; color: #e11d48;" onclick="filterExcelPreviewRows('delete', this)">
                     Delete ({{ $deleteEligibleCount }})

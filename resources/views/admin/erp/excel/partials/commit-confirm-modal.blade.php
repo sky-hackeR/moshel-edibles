@@ -1,5 +1,5 @@
 <div class="modal fade" id="commitConfirmModal" tabindex="-1" aria-labelledby="commitConfirmModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
+    <div class="modal-dialog modal-dialog-centered modal-md">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 16px; overflow: hidden;">
             <div class="modal-body p-4 text-center">
                 <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle" style="width: 52px; height: 52px; background: #ecfdf5; color: #059669;">

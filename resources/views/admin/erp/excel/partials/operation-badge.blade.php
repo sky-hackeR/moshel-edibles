@@ -2,6 +2,8 @@
     <span class="op-badge tone-create"><i class="bx bx-plus"></i> CREATE</span>
 @elseif($action === 'update')
     <span class="op-badge tone-update"><i class="bx bx-sync"></i> UPDATE</span>
+@elseif($action === 'restore')
+    <span class="op-badge tone-restore"><i class="bx bx-revision"></i> RESTORE</span>
 @elseif($action === 'delete')
     <span class="op-badge tone-delete"><i class="bx bx-trash"></i> DELETE</span>
 @elseif($action === 'delete_blocked')

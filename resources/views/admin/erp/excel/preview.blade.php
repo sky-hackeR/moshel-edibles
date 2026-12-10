@@ -16,6 +16,7 @@
         'total'           => 0,
         'create'          => 0,
         'update'          => 0,
+        'restore'         => 0,
         'delete_eligible' => 0,
         'delete_blocked'  => 0,
         'unchanged'       => 0,
@@ -24,13 +25,14 @@
         'error'           => 0,
     ], $analysis['summary'] ?? []);
 
+    $restoreCount        = (int) $summary['restore'];
     $deleteEligibleCount = (int) $summary['delete_eligible'];
     $deleteBlockedCount  = (int) $summary['delete_blocked'];
     $duplicateCount      = (int) $summary['duplicate'];
     $omittedCount        = (int) $summary['omitted'];
     $errorCount          = (int) $summary['error'];
     $blockingErrorCount  = $errorCount + $deleteBlockedCount;
-    $actionableCount     = (int) $summary['create'] + (int) $summary['update'] + $deleteEligibleCount + $duplicateCount;
+    $actionableCount     = (int) $summary['create'] + (int) $summary['update'] + $restoreCount + $deleteEligibleCount + $duplicateCount;
     $visibleAlertCount   = $actionableCount + $omittedCount + $blockingErrorCount;
     $items               = $analysis['items'] ?? [];
 @endphp
@@ -73,6 +75,16 @@
     </div>
 @endif
 
+@if($restoreCount > 0)
+    <div class="alert border-0 shadow-sm d-flex align-items-start gap-2 mb-3" style="background: #f5f3ff; color: #5b21b6; border-left: 4px solid #7c3aed !important; border-radius: 10px;">
+        <i class="bx bx-revision font-size-20 mt-0.5"></i>
+        <div class="font-size-13">
+            <strong>{{ $restoreCount }} Archived Record(s) Will Be Unarchived (Restored):</strong>
+            These previously deleted items matched an exact archived record and will be reactivated upon confirmation.
+        </div>
+    </div>
+@endif
+
 @if($duplicateCount > 0)
     <div class="alert border-0 shadow-sm d-flex align-items-start gap-2 mb-3" style="background: #fff7ed; color: #9a3412; border-left: 4px solid #ea580c !important; border-radius: 10px;">
         <i class="bx bx-copy-alt font-size-20 mt-0.5"></i>
@@ -97,6 +109,9 @@
 @include('admin.erp.excel.partials.action-toolbar')
 
 {{-- DETAILED DIFF & IMPACT TABLE --}}
+@php
+    $supportsInlineEdit = in_array($domain, ['ingredients', 'products'], true);
+@endphp
 <div class="card border-0 shadow-sm" style="border-radius: 14px; overflow: hidden;">
     <div class="card-header bg-white py-3 px-4 border-bottom d-flex align-items-center justify-content-between">
         <div>
@@ -117,7 +132,10 @@
                         <th style="width: 210px;" class="font-size-11 text-uppercase text-muted">Record Identifier</th>
                         <th style="width: 170px;" class="text-center font-size-11 text-uppercase text-muted">Operation</th>
                         <th class="font-size-11 text-uppercase text-muted">Proposed Changes &amp; Details</th>
-                        <th style="width: 270px;" class="font-size-11 text-uppercase text-muted">Impact / Context</th>
+                        <th style="width: 250px;" class="font-size-11 text-uppercase text-muted">Impact / Context</th>
+                        @if($supportsInlineEdit)
+                            <th style="width: 64px;" class="text-end pe-3 font-size-11 text-uppercase text-muted">Edit</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
@@ -142,10 +160,43 @@
                             <td>
                                 <span class="text-muted font-size-12">{{ $item['details'] ?? '-' }}</span>
                             </td>
+                            @if($supportsInlineEdit)
+                                <td class="text-end pe-3">
+                                    @if(!empty($item['excel_row']) && !empty($item['raw_row']))
+                                        @php
+                                            $raw = $item['raw_row'];
+                                            $editAction = strtoupper(trim((string) ($raw['action'] ?? '')));
+                                            $editName = $domain === 'products'
+                                                ? trim((string) ($raw['product_name'] ?? ''))
+                                                : trim((string) ($raw['ingredient_name'] ?? ''));
+                                            $editUnit = $domain === 'products'
+                                                ? trim((string) ($raw['sales_unit'] ?? ''))
+                                                : trim((string) ($raw['base_unit'] ?? $raw['base_unit_symbol'] ?? ''));
+                                            $editNumeric = $domain === 'products'
+                                                ? preg_replace('/[₦,\s]/u', '', trim((string) ($raw['selling_price'] ?? $raw['selling_price_n'] ?? '')))
+                                                : preg_replace('/[,\s]/u', '', trim((string) ($raw['reorder_level'] ?? '')));
+                                            $rawStatusVal = trim((string) ($raw['status'] ?? $raw['is_active'] ?? 'Active'));
+                                            $editStatus = in_array(strtolower($rawStatusVal), ['0', 'false', 'no', 'n', 'inactive'], true) ? 'Inactive' : 'Active';
+                                        @endphp
+                                        <button type="button"
+                                            class="preview-row-edit-btn js-edit-preview-row"
+                                            title="Edit Row {{ $item['excel_row'] }}"
+                                            data-excel-row="{{ $item['excel_row'] }}"
+                                            data-action="{{ $editAction }}"
+                                            data-name="{{ $editName }}"
+                                            data-unit="{{ $editUnit }}"
+                                            data-numeric="{{ $editNumeric }}"
+                                            data-status="{{ $editStatus }}"
+                                            data-issue="{{ $item['error'] ?? ($item['action'] === 'duplicate' ? $item['details'] : '') }}">
+                                            <i class="bx bx-pencil"></i>
+                                        </button>
+                                    @endif
+                                </td>
+                            @endif
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="text-center py-5 text-muted">
+                            <td colspan="{{ $supportsInlineEdit ? 6 : 5 }}" class="text-center py-5 text-muted">
                                 <i class="bx bx-info-circle font-size-24 d-block mb-1"></i>
                                 No data rows found in the uploaded workbook.
                             </td>
@@ -158,6 +209,10 @@
 </div>
 
 @include('admin.erp.excel.partials.discard-confirm-modal')
+
+@if(in_array($domain, ['ingredients', 'products'], true))
+    @include('admin.erp.excel.partials.edit-row-modal')
+@endif
 
 @if($deleteEligibleCount > 0 && $blockingErrorCount === 0)
     @include('admin.erp.excel.partials.delete-confirm-modal')

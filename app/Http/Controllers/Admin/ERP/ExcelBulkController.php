@@ -93,11 +93,119 @@ class ExcelBulkController extends Controller
             return redirect()->route('home');
         }
 
+        $units = $staged['domain'] === 'ingredients'
+            ? \App\Models\Unit::active()->orderBy('symbol')->get(['id', 'name', 'symbol'])
+            : collect();
+
         return view('admin.erp.excel.preview', [
             'token'    => $token,
             'domain'   => $staged['domain'],
             'analysis' => $staged['analysis'],
+            'units'    => $units,
         ]);
+    }
+
+    /**
+     * Update a single row inside the staged workbook and re-run dry-run analysis
+     */
+    public function updateRow(Request $request, $token)
+    {
+        $staged = Cache::get('excel_staging_' . $token);
+        if (!$staged || !file_exists($staged['file_path'])) {
+            alert()->warning('Session Expired', 'The import preview session has expired. Please upload your workbook again.')->persistent('Close');
+            return redirect()->route('home');
+        }
+
+        $domain   = $staged['domain'];
+        $filePath = $staged['file_path'];
+        if (!in_array($domain, ['ingredients', 'products'], true)) {
+            alert()->warning('Not Supported', 'Inline row editing is not enabled for this workbook type.')->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
+        }
+
+        $excelRow = (int) $request->input('excel_row', 0);
+        if ($excelRow < 2) {
+            alert()->error('Invalid Row', 'Please select a valid data row to edit.')->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
+        }
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath);
+            $sheet = $spreadsheet->getSheetByName('Data Entry')
+                ?? $spreadsheet->getSheetByName('Sheet1')
+                ?? $spreadsheet->getSheet(0);
+
+            // Map slugged header names from Row 1 to column letters
+            $highestCol = $sheet->getHighestColumn();
+            $headerCells = $sheet->rangeToArray("A1:{$highestCol}1", null, true, false, true)[1] ?? [];
+            $colByKey = [];
+            foreach ($headerCells as $colLetter => $headerVal) {
+                $slug = Str::slug(trim((string) $headerVal), '_');
+                if ($slug !== '') {
+                    $colByKey[$slug] = $colLetter;
+                }
+            }
+
+            $clearRow = $request->input('clear_row') === '1';
+
+            if ($domain === 'ingredients') {
+                $fieldMap = $clearRow
+                    ? ['action' => '', 'ingredient_name' => '', 'base_unit' => '', 'base_unit_symbol' => '', 'reorder_level' => '', 'status' => '', 'is_active' => '', 'internal_id' => '', 'id' => '']
+                    : [
+                        'action'           => strtoupper(trim((string) $request->input('action', ''))),
+                        'ingredient_name'  => trim((string) $request->input('name', '')),
+                        'base_unit'        => trim((string) $request->input('unit', '')),
+                        'base_unit_symbol' => trim((string) $request->input('unit', '')),
+                        'reorder_level'    => trim((string) $request->input('numeric_value', '')),
+                        'status'           => trim((string) $request->input('status', 'Active')),
+                        'is_active'        => trim((string) $request->input('status', 'Active')) === 'Inactive' ? 0 : 1,
+                    ];
+            } else {
+                $fieldMap = $clearRow
+                    ? ['action' => '', 'product_name' => '', 'sales_unit' => '', 'selling_price' => '', 'selling_price_n' => '', 'status' => '', 'is_active' => '', 'internal_id' => '', 'id' => '']
+                    : [
+                        'action'          => strtoupper(trim((string) $request->input('action', ''))),
+                        'product_name'    => trim((string) $request->input('name', '')),
+                        'sales_unit'      => trim((string) $request->input('unit', '')),
+                        'selling_price'   => preg_replace('/[₦,\s]/u', '', trim((string) $request->input('numeric_value', '0'))),
+                        'selling_price_n' => preg_replace('/[₦,\s]/u', '', trim((string) $request->input('numeric_value', '0'))),
+                        'status'          => trim((string) $request->input('status', 'Active')),
+                        'is_active'       => trim((string) $request->input('status', 'Active')) === 'Inactive' ? 0 : 1,
+                    ];
+            }
+
+            foreach ($fieldMap as $key => $value) {
+                if (isset($colByKey[$key])) {
+                    $col = $colByKey[$key];
+                    if ($key === 'selling_price' || $key === 'selling_price_n' || ($key === 'reorder_level' && $value !== '')) {
+                        $sheet->setCellValue("{$col}{$excelRow}", is_numeric($value) ? (float) $value : $value);
+                    } else {
+                        $sheet->setCellValue("{$col}{$excelRow}", $value);
+                    }
+                }
+            }
+
+            $writer = \PhpOffice\PhpSpreadsheet\IOFactory::createWriter($spreadsheet, 'Xlsx');
+            $writer->save($filePath);
+
+            $diffService = new BulkImportDiffService();
+            $analysis = $diffService->analyze($domain, $filePath, $staged['original_filename']);
+
+            Cache::put('excel_staging_' . $token, [
+                'token'             => $token,
+                'domain'            => $domain,
+                'file_path'         => $filePath,
+                'original_filename' => $staged['original_filename'],
+                'analysis'          => $analysis,
+            ], now()->addHours(2));
+
+            $toastMsg = $clearRow ? "Row {$excelRow} removed from this upload." : "Row {$excelRow} updated and re-analyzed.";
+            alert()->success('Preview Updated', $toastMsg);
+        } catch (\Throwable $e) {
+            alert()->error('Update Failed', 'Could not update row: ' . $e->getMessage())->persistent('Close');
+        }
+
+        return redirect()->route('admin.excel.preview', $token);
     }
 
     /**
@@ -179,9 +287,11 @@ class ExcelBulkController extends Controller
             @unlink($filePath);
             Cache::forget('excel_staging_' . $token);
 
-            if ($domain === 'ingredients' && isset($import)) {
+            if (in_array($domain, ['ingredients', 'products'], true) && isset($import)) {
                 $sheet = $import->getDataSheetImport();
-                $msg = "Ingredients applied: {$sheet->createdCount} created, {$sheet->updatedCount} updated, {$sheet->deletedCount} deleted, {$sheet->unchangedCount} unchanged.";
+                $label = $domain === 'ingredients' ? 'Ingredients' : 'Products';
+                $restoredSegment = ($sheet->restoredCount ?? 0) > 0 ? ", {$sheet->restoredCount} restored" : '';
+                $msg = "{$label} applied: {$sheet->createdCount} created, {$sheet->updatedCount} updated{$restoredSegment}, {$sheet->deletedCount} deleted, {$sheet->unchangedCount} unchanged.";
                 if (!empty($sheet->errorsList)) {
                     $msg .= " Warnings: " . implode('; ', array_slice($sheet->errorsList, 0, 3));
                 }

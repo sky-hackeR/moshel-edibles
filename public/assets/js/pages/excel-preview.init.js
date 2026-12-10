@@ -43,5 +43,52 @@
                 deleteSubmitBtn.disabled = !deleteCheckbox.checked;
             });
         }
+
+        var editModalEl = document.getElementById('editPreviewRowModal');
+        var editForm = document.getElementById('editPreviewRowForm');
+        var clearBtn = document.getElementById('clearPreviewRowBtn');
+        var clearInput = document.getElementById('editPreviewClearRow');
+
+        if (editModalEl && editForm) {
+            document.querySelectorAll('.js-edit-preview-row').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var rowNum = btn.getAttribute('data-excel-row') || '';
+                    document.getElementById('editPreviewExcelRow').value = rowNum;
+                    document.getElementById('editPreviewRowTitle').textContent = 'Row ' + rowNum;
+                    if (clearInput) {
+                        clearInput.value = '0';
+                    }
+                    document.getElementById('editPreviewAction').value = btn.getAttribute('data-action') || '';
+                    document.getElementById('editPreviewName').value = btn.getAttribute('data-name') || '';
+                    document.getElementById('editPreviewUnit').value = btn.getAttribute('data-unit') || '';
+                    document.getElementById('editPreviewNumeric').value = btn.getAttribute('data-numeric') || '';
+                    document.getElementById('editPreviewStatus').value = btn.getAttribute('data-status') || 'Active';
+
+                    var issueAlert = document.getElementById('editPreviewIssueAlert');
+                    var issueText = document.getElementById('editPreviewIssueText');
+                    var issueMsg = btn.getAttribute('data-issue') || '';
+                    if (issueAlert && issueText) {
+                        if (issueMsg.trim() !== '') {
+                            issueText.textContent = issueMsg;
+                            issueAlert.classList.remove('d-none');
+                            issueAlert.classList.add('d-flex');
+                        } else {
+                            issueText.textContent = '';
+                            issueAlert.classList.add('d-none');
+                            issueAlert.classList.remove('d-flex');
+                        }
+                    }
+
+                    bootstrap.Modal.getOrCreateInstance(editModalEl).show();
+                });
+            });
+
+            if (clearBtn && clearInput) {
+                clearBtn.addEventListener('click', function () {
+                    clearInput.value = '1';
+                    editForm.submit();
+                });
+            }
+        }
     });
 })();

@@ -213,6 +213,7 @@ Route::group(['prefix' => 'admin'], function () {
 
       // Staged Dry-Run Preview & Confirmation Gate
       Route::get('/preview/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'preview'])->name('preview');
+      Route::post('/preview/{token}/row', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'updateRow'])->name('preview.updateRow');
       Route::post('/commit/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'commit'])->name('commit');
       Route::post('/cancel/{token}', [App\Http\Controllers\Admin\ERP\ExcelBulkController::class, 'cancel'])->name('cancel');
   });

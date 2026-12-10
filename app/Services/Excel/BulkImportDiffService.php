@@ -19,7 +19,7 @@ class BulkImportDiffService
 {
     public function analyze(string $domain, string $filePath, string $originalFilename): array
     {
-        $rows = $this->readDataEntrySheet($filePath);
+        $rows = $this->readDataEntrySheet($filePath, $domain);
 
         $method = 'analyze' . ucfirst($domain);
         if (method_exists($this, $method)) {
@@ -31,6 +31,23 @@ class BulkImportDiffService
             ];
         }
 
+        // Attach original row values keyed by Excel row number so the preview can offer inline editing
+        $rowsByExcelRow = [];
+        foreach ($rows as $row) {
+            if (!empty($row['_excel_row'])) {
+                $rowsByExcelRow[(int) $row['_excel_row']] = $row;
+            }
+        }
+        if (!empty($analysis['items']) && is_array($analysis['items'])) {
+            foreach ($analysis['items'] as &$item) {
+                $excelRow = $item['excel_row'] ?? null;
+                if ($excelRow !== null && isset($rowsByExcelRow[(int) $excelRow])) {
+                    $item['raw_row'] = $rowsByExcelRow[(int) $excelRow];
+                }
+            }
+            unset($item);
+        }
+
         $analysis['domain']   = $domain;
         $analysis['filename'] = $originalFilename;
 
@@ -38,9 +55,9 @@ class BulkImportDiffService
     }
 
     /**
-     * Read the rows from the 'Data Entry' sheet (or Sheet 0 / Sheet1)
+     * Read the rows from the 'Data Entry' sheet (or Sheet 0 / Sheet1) and validate workbook domain.
      */
-    protected function readDataEntrySheet(string $filePath): array
+    protected function readDataEntrySheet(string $filePath, ?string $expectedDomain = null): array
     {
         $spreadsheet = IOFactory::load($filePath);
         $sheet = $spreadsheet->getSheetByName('Data Entry');
@@ -50,11 +67,17 @@ class BulkImportDiffService
 
         $rawRows = $sheet->toArray(null, true, true, true);
         if (empty($rawRows)) {
+            if ($expectedDomain !== null) {
+                $this->validateWorkbookDomain($expectedDomain, []);
+            }
             return [];
         }
 
-        // Extract header row
-        $headerRow = array_shift($rawRows);
+        // Extract header row while preserving original 1-based Excel row numbers for data rows
+        $headerKey = array_key_first($rawRows);
+        $headerRow = $rawRows[$headerKey];
+        unset($rawRows[$headerKey]);
+
         $headers = [];
         foreach ($headerRow as $col => $name) {
             $cleaned = Str::slug(trim((string) $name), '_');
@@ -63,14 +86,18 @@ class BulkImportDiffService
             }
         }
 
+        if ($expectedDomain !== null) {
+            $this->validateWorkbookDomain($expectedDomain, array_values($headers));
+        }
+
         $formatted = [];
         foreach ($rawRows as $excelRowNum => $row) {
-            $rowItem = ['_excel_row' => $excelRowNum];
+            $rowItem = ['_excel_row' => (int) $excelRowNum];
             $hasData = false;
             foreach ($headers as $col => $key) {
                 $val = isset($row[$col]) ? trim((string) $row[$col]) : '';
                 $rowItem[$key] = $val;
-                if (!empty($val)) {
+                if ($val !== '') {
                     $hasData = true;
                 }
             }
@@ -80,6 +107,85 @@ class BulkImportDiffService
         }
 
         return $formatted;
+    }
+
+    /**
+     * Prevent cross-domain workbook uploads (e.g., uploading a Products workbook into Ingredients).
+     */
+    protected function validateWorkbookDomain(string $expectedDomain, array $headerKeys): void
+    {
+        $signatures = [
+            'ingredients' => [
+                'label'    => 'Ingredients',
+                'required' => ['ingredient_name'],
+                'any_of'   => ['base_unit', 'base_unit_symbol'],
+            ],
+            'products' => [
+                'label'    => 'Products',
+                'required' => ['product_name'],
+                'any_of'   => ['selling_price', 'selling_price_n'],
+            ],
+            'recipes' => [
+                'label'    => 'Recipes',
+                'required' => ['product_name_or_id', 'ingredient_name_or_id'],
+                'any_of'   => [],
+            ],
+            'stockIn' => [
+                'label'    => 'Stock-In',
+                'required' => ['purchase_date', 'ingredient_name_or_id', 'total_price_ngn'],
+                'any_of'   => [],
+            ],
+            'openingStock' => [
+                'label'    => 'Opening Stock',
+                'required' => ['item_type', 'item_name_or_id', 'counted_physical_quantity'],
+                'any_of'   => [],
+            ],
+            'customers' => [
+                'label'    => 'Customers',
+                'required' => ['name'],
+                'any_of'   => ['email', 'phone'],
+            ],
+        ];
+
+        if (!isset($signatures[$expectedDomain])) {
+            return;
+        }
+
+        $matchesSignature = function (array $sig) use ($headerKeys): bool {
+            foreach ($sig['required'] as $col) {
+                if (!in_array($col, $headerKeys, true)) {
+                    return false;
+                }
+            }
+            if (!empty($sig['any_of'])) {
+                foreach ($sig['any_of'] as $col) {
+                    if (in_array($col, $headerKeys, true)) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            return true;
+        };
+
+        if ($matchesSignature($signatures[$expectedDomain])) {
+            return;
+        }
+
+        $expectedLabel = $signatures[$expectedDomain]['label'];
+
+        foreach ($signatures as $otherDomain => $sig) {
+            if ($otherDomain !== $expectedDomain && $matchesSignature($sig)) {
+                throw new \RuntimeException(
+                    "Wrong workbook uploaded: this file is a {$sig['label']} workbook, not a {$expectedLabel} workbook. Please upload the {$expectedLabel} workbook."
+                );
+            }
+        }
+
+        $reqList = implode(', ', $signatures[$expectedDomain]['required']);
+        throw new \RuntimeException(
+            "Invalid workbook format for {$expectedLabel}: required column(s) ({$reqList}) were not found on the Data Entry sheet. Please download and use a fresh {$expectedLabel} workbook."
+        );
     }
 
     // =========================================================================
@@ -281,6 +387,7 @@ class BulkImportDiffService
             'total'           => 0,
             'create'          => 0,
             'update'          => 0,
+            'restore'         => 0,
             'delete_eligible' => 0,
             'delete_blocked'  => 0,
             'unchanged'       => 0,
@@ -329,13 +436,13 @@ class BulkImportDiffService
             $summary['total']++;
 
             // Validate Action column if provided
-            if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP'], true)) {
+            if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP', 'RESTORE'], true)) {
                 $summary['error']++;
                 $items[] = [
                     'excel_row'  => $excelRow,
                     'identifier' => $name !== '' ? $name : "Row {$excelRow}",
                     'action'     => 'error',
-                    'error'      => "Unsupported Action '{$rawAction}' in Action column. Allowed: NEW, UPDATE, DELETE, KEEP.",
+                    'error'      => "Unsupported Action '{$rawAction}' in Action column. Allowed: NEW, UPDATE, DELETE, KEEP, RESTORE.",
                     'diffs'      => [],
                     'details'    => 'Correct the Action dropdown on Row ' . $excelRow,
                 ];
@@ -388,19 +495,21 @@ class BulkImportDiffService
                     ];
                     continue;
                 }
-                if ($ingredient->deleted_at !== null) {
+                if ($ingredient->deleted_at !== null && $rawAction !== 'RESTORE') {
                     $summary['error']++;
                     $items[] = [
                         'excel_row'  => $excelRow,
                         'identifier' => $name !== '' ? $name : $ingredient->name,
                         'action'     => 'error',
-                        'error'      => "Ingredient '{$ingredient->name}' (ID #{$id}) is already deleted.",
+                        'error'      => "Ingredient '{$ingredient->name}' (ID #{$id}) is archived/deleted. Set Action to RESTORE to unarchive it.",
                         'diffs'      => [],
                         'details'    => 'Record is archived/deleted',
                     ];
                     continue;
                 }
-                $seenDbIds[$ingredient->id] = true;
+                if ($ingredient->deleted_at === null) {
+                    $seenDbIds[$ingredient->id] = true;
+                }
             }
 
             // Handle explicit DELETE action
@@ -573,20 +682,81 @@ class BulkImportDiffService
             $diffs  = [];
             $action = 'unchanged';
 
-            if (!$ingredient) {
-                $trashedExact = $allIngredients->first(function ($existing) use ($name) {
+            if (!$ingredient || $rawAction === 'RESTORE') {
+                if ($rawAction === 'RESTORE') {
+                    $trashedMatch = ($ingredient && $ingredient->deleted_at !== null)
+                        ? $ingredient
+                        : $allIngredients->first(fn($existing) => $existing->deleted_at !== null && $this->normalizeIngredientName($existing->name) === $normName);
+
+                    if (!$trashedMatch) {
+                        $activeMatch = $ingredient && $ingredient->deleted_at === null
+                            ? $ingredient
+                            : $ingredientsByName->get($normName);
+
+                        $summary['error']++;
+                        $items[] = [
+                            'excel_row'  => $excelRow,
+                            'identifier' => $name,
+                            'action'     => 'error',
+                            'error'      => $activeMatch
+                                ? "Ingredient '{$activeMatch->name}' is already active (not archived). Change Action to UPDATE or KEEP."
+                                : "No archived ingredient matching '{$name}' was found to restore. Change Action to NEW to create it.",
+                            'diffs'      => [],
+                            'details'    => $activeMatch ? 'Use UPDATE or KEEP for active records' : 'Use NEW for brand-new records',
+                        ];
+                        continue;
+                    }
+
+                    $deletedOn = $trashedMatch->deleted_at ? $trashedMatch->deleted_at->format('d M Y') : 'previously';
+                    $diffs[] = ['field' => 'Archive State', 'old' => "Archived ({$deletedOn})", 'new' => 'Restored & Active'];
+                    if ($trashedMatch->name !== $name) {
+                        $diffs[] = ['field' => 'Ingredient Name', 'old' => $trashedMatch->name, 'new' => $name];
+                    }
+                    if ((int) $trashedMatch->base_unit_id !== (int) $unit->id) {
+                        $diffs[] = ['field' => 'Base Unit', 'old' => $trashedMatch->baseUnit->symbol ?? 'N/A', 'new' => $unit->symbol];
+                    }
+                    $oldReorder = $trashedMatch->reorder_level !== null ? round((float) $trashedMatch->reorder_level, 3) : null;
+                    if ($oldReorder !== $reorder) {
+                        $diffs[] = ['field' => 'Reorder Level', 'old' => $oldReorder ?? '(Default)', 'new' => $reorder ?? '(Default)'];
+                    }
+                    $diffs[] = ['field' => 'Status', 'old' => 'Archived', 'new' => $isActive ? 'Active' : 'Inactive'];
+
+                    $summary['restore']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name,
+                        'action'     => 'restore',
+                        'diffs'      => $diffs,
+                        'details'    => "Exact match with archived '{$trashedMatch->name}' (deleted {$deletedOn}). Will unarchive and apply these values.",
+                        'error'      => null,
+                    ];
+                    continue;
+                }
+
+                $trashedExact = $allIngredients->first(function ($existing) use ($name, $normName) {
                     return $existing->deleted_at !== null
-                        && strtolower(trim($existing->name)) === strtolower($name);
+                        && ($this->normalizeIngredientName($existing->name) === $normName || strtolower(trim($existing->name)) === strtolower($name));
                 });
 
                 if ($trashedExact) {
+                    $deletedOn = $trashedExact->deleted_at ? ' on ' . $trashedExact->deleted_at->format('d M Y') : '';
                     $summary['error']++;
                     $items[] = [
-                        'identifier' => $name,
-                        'action'     => 'error',
-                        'error'      => "Ingredient '{$trashedExact->name}' exists in deleted/archived records and cannot be recreated with the exact same name.",
-                        'diffs'      => [],
-                        'details'    => 'Database unique name constraint with archived record',
+                        'excel_row'         => $excelRow,
+                        'identifier'        => $name,
+                        'action'            => 'error',
+                        'error'             => "Archived match: '{$trashedExact->name}' was previously deleted{$deletedOn}. Click Edit and set Action to RESTORE to unarchive it, or rename this row.",
+                        'diffs'             => [],
+                        'potential_matches' => [[
+                            'id'         => $trashedExact->id,
+                            'name'       => $trashedExact->name,
+                            'base_unit'  => $trashedExact->baseUnit->symbol ?? '-',
+                            'stock'      => (float) ($trashedExact->inventory->quantity ?? 0),
+                            'similarity' => 100,
+                            'is_trashed' => true,
+                            'reason'     => "Archived{$deletedOn} — use RESTORE",
+                        ]],
+                        'details'           => 'Set Action to RESTORE to unarchive this record.',
                     ];
                     continue;
                 }
@@ -779,68 +949,557 @@ class BulkImportDiffService
     // =========================================================================
     protected function analyzeProducts(array $rows): array
     {
-        $productsByName = Product::all()->keyBy(fn($p) => strtolower(trim($p->name)));
-        $productsById   = Product::all()->keyBy('id');
+        $allProducts = Product::withTrashed()
+            ->with(['recipe.items'])
+            ->orderBy('name', 'asc')
+            ->get();
 
-        $items = [];
-        $summary = ['total' => 0, 'create' => 0, 'update' => 0, 'unchanged' => 0, 'error' => 0];
+        $activeProducts = $allProducts->whereNull('deleted_at');
+        $productsByName = $activeProducts->keyBy(fn($p) => $this->normalizeIngredientName($p->name));
+        $productsById   = $allProducts->keyBy('id');
 
-        foreach ($rows as $row) {
-            $name = trim($row['product_name'] ?? '');
-            if (empty($name)) {
+        $items     = [];
+        $summary   = [
+            'total'           => 0,
+            'create'          => 0,
+            'update'          => 0,
+            'restore'         => 0,
+            'delete_eligible' => 0,
+            'delete_blocked'  => 0,
+            'unchanged'       => 0,
+            'duplicate'       => 0,
+            'omitted'         => 0,
+            'error'           => 0,
+        ];
+        $seenDbIds = [];
+        $evaluator = new ProductDeletionEvaluator();
+
+        // Pre-scan normalized names and internal IDs to detect in-sheet duplicates/conflicts
+        $nameOccurrences = [];
+        $idOccurrences   = [];
+        foreach ($rows as $rowIndex => $row) {
+            $excelRow = (int) ($row['_excel_row'] ?? ($rowIndex + 2));
+            $rawName  = trim((string) ($row['product_name'] ?? ''));
+            $rawId    = trim((string) ($row['internal_id'] ?? $row['id'] ?? ''));
+
+            if ($rawName !== '') {
+                $norm = $this->normalizeIngredientName($rawName);
+                if ($norm !== '') {
+                    $nameOccurrences[$norm][] = $excelRow;
+                }
+            }
+            if (is_numeric($rawId) && (int) $rawId > 0) {
+                $idOccurrences[(int) $rawId][] = $excelRow;
+            }
+        }
+
+        foreach ($rows as $rowIndex => $row) {
+            $excelRow     = (int) ($row['_excel_row'] ?? ($rowIndex + 2));
+            $rawAction    = strtoupper(trim((string) ($row['action'] ?? '')));
+            $name         = trim((string) ($row['product_name'] ?? ''));
+            $salesUnit    = trim((string) ($row['sales_unit'] ?? ''));
+            $rawPrice     = preg_replace('/[₦,\s]/u', '', trim((string) ($row['selling_price'] ?? $row['selling_price_n'] ?? '')));
+            $rawStatus    = trim((string) ($row['status'] ?? $row['is_active'] ?? ''));
+            $rawStockInfo = trim((string) ($row['current_stock_info'] ?? ''));
+            $idRaw        = trim((string) ($row['internal_id'] ?? $row['id'] ?? ''));
+            $id           = is_numeric($idRaw) && (int) $idRaw > 0 ? (int) $idRaw : null;
+
+            // Skip completely blank template rows
+            if ($rawAction === '' && $name === '' && $salesUnit === '' && $rawPrice === '' && $rawStatus === '' && $rawStockInfo === '' && $id === null) {
                 continue;
             }
+
             $summary['total']++;
 
-            $id = !empty($row['id']) ? (int) $row['id'] : null;
-            $salesUnit = trim($row['sales_unit'] ?? 'Pcs');
-            $sellingPrice = (float) ($row['selling_price'] ?? 0);
-            $rawActive = $row['is_active'] ?? 1;
-            $isActive = in_array(strtolower((string) $rawActive), ['1', 'true', 'yes', 'y', 'active'], true);
+            if (!in_array($rawAction, ['', 'NEW', 'UPDATE', 'DELETE', 'KEEP', 'RESTORE'], true)) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name !== '' ? $name : "Row {$excelRow}",
+                    'action'     => 'error',
+                    'error'      => "Unsupported Action '{$rawAction}' in Action column. Allowed: NEW, UPDATE, DELETE, KEEP, RESTORE.",
+                    'diffs'      => [],
+                    'details'    => 'Correct the Action dropdown on Row ' . $excelRow,
+                ];
+                continue;
+            }
 
-            $product = $id ? $productsById->get($id) : $productsByName->get(strtolower($name));
+            if ($name === '' && $rawAction !== 'DELETE') {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => "Row {$excelRow}",
+                    'action'     => 'error',
+                    'error'      => 'Product Name is required.',
+                    'diffs'      => [],
+                    'details'    => "Missing product name on Excel row {$excelRow}",
+                ];
+                continue;
+            }
 
-            $diffs = [];
-            $action = 'unchanged';
+            // Check conflicting Internal IDs in sheet
+            if ($id !== null && count($idOccurrences[$id] ?? []) > 1) {
+                $otherIdRows  = array_values(array_filter($idOccurrences[$id], fn($r) => $r !== $excelRow));
+                $otherRowsStr = implode(', ', array_map(fn($r) => "Row {$r}", $otherIdRows));
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name !== '' ? $name : "ID #{$id}",
+                    'action'     => 'error',
+                    'error'      => "Conflicting actions: Internal ID #{$id} appears on multiple rows ({$otherRowsStr}).",
+                    'diffs'      => [],
+                    'details'    => 'Remove or fix the duplicate row in your workbook.',
+                ];
+                continue;
+            }
 
-            if (!$product) {
-                $action = 'create';
-                $diffs[] = ['field' => 'New Product', 'old' => 'None', 'new' => $name];
-                $diffs[] = ['field' => 'Selling Price', 'old' => '-', 'new' => '₦' . number_format($sellingPrice, 2)];
-                $diffs[] = ['field' => 'Sales Unit', 'old' => '-', 'new' => $salesUnit];
-                $summary['create']++;
-            } else {
-                if ($product->name !== $name) {
-                    $diffs[] = ['field' => 'Product Name', 'old' => $product->name, 'new' => $name];
+            // Validate Internal ID if present
+            $normName = $name !== '' ? $this->normalizeIngredientName($name) : '';
+            $product  = null;
+            if ($id !== null) {
+                $product = $productsById->get($id);
+                if (!$product) {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : "ID #{$id}",
+                        'action'     => 'error',
+                        'error'      => "Internal ID #{$id} no longer exists in your records.",
+                        'diffs'      => [],
+                        'details'    => 'Download a fresh workbook to sync IDs.',
+                    ];
+                    continue;
                 }
-                if ($product->sales_unit !== $salesUnit) {
-                    $diffs[] = ['field' => 'Sales Unit', 'old' => $product->sales_unit, 'new' => $salesUnit];
+                if ($product->deleted_at !== null && $rawAction !== 'RESTORE') {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : $product->name,
+                        'action'     => 'error',
+                        'error'      => "Product '{$product->name}' (ID #{$id}) is archived/deleted. Set Action to RESTORE to unarchive it.",
+                        'diffs'      => [],
+                        'details'    => 'Record is archived/deleted',
+                    ];
+                    continue;
                 }
-                if (abs((float)$product->selling_price - $sellingPrice) > 0.001) {
-                    $diffs[] = ['field' => 'Selling Price', 'old' => '₦' . number_format($product->selling_price, 2), 'new' => '₦' . number_format($sellingPrice, 2)];
-                }
-                if ($product->is_active !== $isActive) {
-                    $diffs[] = ['field' => 'Status', 'old' => $product->is_active ? 'Active' : 'Inactive', 'new' => $isActive ? 'Active' : 'Inactive'];
-                }
-
-                if (!empty($diffs)) {
-                    $action = 'update';
-                    $summary['update']++;
-                } else {
-                    $summary['unchanged']++;
+                if ($product->deleted_at === null) {
+                    $seenDbIds[$product->id] = true;
                 }
             }
 
+            // Handle explicit DELETE action
+            if ($rawAction === 'DELETE') {
+                if ($id === null) {
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name !== '' ? $name : "Row {$excelRow}",
+                        'action'     => 'error',
+                        'error'      => 'Missing Internal ID for DELETE. Only existing products with a valid Internal ID can be deleted.',
+                        'diffs'      => [],
+                        'details'    => 'Download a fresh workbook or use KEEP/NEW instead.',
+                    ];
+                    continue;
+                }
+
+                $eval = $evaluator->evaluate($product);
+                $unit = $product->sales_unit ?? 'Pcs';
+
+                if ($eval['eligible']) {
+                    $summary['delete_eligible']++;
+                    $items[] = [
+                        'excel_row'       => $excelRow,
+                        'identifier'      => $product->name,
+                        'action'          => 'delete',
+                        'dependency_info' => $eval,
+                        'diffs'           => [
+                            ['field' => 'Sales Unit', 'old' => $unit, 'new' => 'Remove'],
+                            ['field' => 'Stock on Hand', 'old' => number_format($eval['stock_qty'], 0) . " {$unit}", 'new' => 'No Stock'],
+                            ['field' => 'Recipe', 'old' => $eval['has_recipe'] ? 'Configured' : 'None', 'new' => 'None'],
+                        ],
+                        'details'         => 'Eligible for safe removal. No stock, recipe, storefront, or sales/production history.',
+                        'error'           => null,
+                    ];
+                } else {
+                    $summary['delete_blocked']++;
+                    $items[] = [
+                        'excel_row'       => $excelRow,
+                        'identifier'      => $product->name,
+                        'action'          => 'delete_blocked',
+                        'dependency_info' => $eval,
+                        'diffs'           => [
+                            ['field' => 'Sales Unit', 'old' => $unit, 'new' => 'Blocked'],
+                            ['field' => 'Stock on Hand', 'old' => number_format($eval['stock_qty'], 0) . " {$unit}", 'new' => $eval['stock_qty'] > 0 ? 'Has Stock' : 'None'],
+                            ['field' => 'Recipe', 'old' => $eval['has_recipe'] ? 'Configured' : 'None', 'new' => $eval['has_recipe'] ? 'In Use' : 'None'],
+                        ],
+                        'details'         => 'Deletion blocked — resolve dependencies or set Action to KEEP/Inactive instead.',
+                        'error'           => 'Deletion blocked: ' . implode('; ', $eval['reasons']) . '.',
+                    ];
+                }
+                continue;
+            }
+
+            // Validate Action vs Internal ID consistency for NEW / UPDATE / KEEP
+            if ($rawAction === 'NEW' && $id !== null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Conflicting Action 'NEW' on Row {$excelRow} which has Internal ID #{$id}. Use UPDATE, KEEP, or DELETE.",
+                    'diffs'      => [],
+                    'details'    => 'Change Action to UPDATE or KEEP.',
+                ];
+                continue;
+            }
+
+            if ($rawAction === 'UPDATE' && $id === null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Missing Internal ID for UPDATE on Row {$excelRow}. Use Action 'NEW' for new products or download a fresh workbook.",
+                    'diffs'      => [],
+                    'details'    => 'Cannot update without a valid internal record reference.',
+                ];
+                continue;
+            }
+
+            if ($rawAction === 'KEEP' && $id === null) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Action 'KEEP' on Row {$excelRow} has no Internal ID. Use Action 'NEW' to add a new product.",
+                    'diffs'      => [],
+                    'details'    => 'Change Action to NEW.',
+                ];
+                continue;
+            }
+
+            if (mb_strlen($name) > 190) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => mb_substr($name, 0, 40) . '...',
+                    'action'     => 'error',
+                    'error'      => 'Product Name must not exceed 190 characters.',
+                    'diffs'      => [],
+                    'details'    => 'Shorten Product Name on Row ' . $excelRow,
+                ];
+                continue;
+            }
+
+            if ($salesUnit === '' || mb_strlen($salesUnit) > 20) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => $salesUnit === '' ? 'Sales Unit is required.' : 'Sales Unit must not exceed 20 characters.',
+                    'diffs'      => [],
+                    'details'    => 'Fix Sales Unit on Row ' . $excelRow,
+                ];
+                continue;
+            }
+
+            if ($rawPrice === '' || !is_numeric($rawPrice) || (float) $rawPrice < 0) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Selling Price '{$rawPrice}' must be a number >= 0.",
+                    'diffs'      => [],
+                    'details'    => 'Fix Selling Price on Row ' . $excelRow,
+                ];
+                continue;
+            }
+
+            $sellingPrice = round((float) $rawPrice, 2);
+            $statusVal    = $rawStatus !== '' ? $rawStatus : 'Active';
+            $isActive     = in_array(strtolower($statusVal), ['1', 'true', 'yes', 'y', 'active'], true);
+
+            // Fallback name match when no Internal ID
+            if ($product === null) {
+                $product = $productsByName->get($normName);
+                if ($product) {
+                    $seenDbIds[$product->id] = true;
+                }
+            }
+
+            // In-sheet duplicate names are BLOCKING errors (highlight BOTH rows)
+            $otherDuplicateRows = array_values(array_filter(
+                $nameOccurrences[$normName] ?? [],
+                fn($r) => $r !== $excelRow
+            ));
+            if (!empty($otherDuplicateRows)) {
+                $otherRowsStr = implode(', ', array_map(fn($r) => "Row {$r}", $otherDuplicateRows));
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Duplicate product name in sheet: '{$name}' also appears on {$otherRowsStr}.",
+                    'diffs'      => [
+                        ['field' => 'Excel Row', 'old' => '-', 'new' => "Row {$excelRow} (conflicts with {$otherRowsStr})"],
+                    ],
+                    'details'    => 'Resolve or remove the duplicate row in Excel before committing.',
+                ];
+                continue;
+            }
+
+            $diffs  = [];
+            $action = 'unchanged';
+
+            if (!$product || $rawAction === 'RESTORE') {
+                if ($rawAction === 'RESTORE') {
+                    $trashedMatch = ($product && $product->deleted_at !== null)
+                        ? $product
+                        : $allProducts->first(fn($existing) => $existing->deleted_at !== null && $this->normalizeIngredientName($existing->name) === $normName);
+
+                    if (!$trashedMatch) {
+                        $activeMatch = $product && $product->deleted_at === null
+                            ? $product
+                            : $productsByName->get($normName);
+
+                        $summary['error']++;
+                        $items[] = [
+                            'excel_row'  => $excelRow,
+                            'identifier' => $name,
+                            'action'     => 'error',
+                            'error'      => $activeMatch
+                                ? "Product '{$activeMatch->name}' is already active (not archived). Change Action to UPDATE or KEEP."
+                                : "No archived product matching '{$name}' was found to restore. Change Action to NEW to create it.",
+                            'diffs'      => [],
+                            'details'    => $activeMatch ? 'Use UPDATE or KEEP for active records' : 'Use NEW for brand-new records',
+                        ];
+                        continue;
+                    }
+
+                    $deletedOn = $trashedMatch->deleted_at ? $trashedMatch->deleted_at->format('d M Y') : 'previously';
+                    $diffs[] = ['field' => 'Archive State', 'old' => "Archived ({$deletedOn})", 'new' => 'Restored & Active'];
+                    if ($trashedMatch->name !== $name) {
+                        $diffs[] = ['field' => 'Product Name', 'old' => $trashedMatch->name, 'new' => $name];
+                    }
+                    if ($trashedMatch->sales_unit !== $salesUnit) {
+                        $diffs[] = ['field' => 'Sales Unit', 'old' => $trashedMatch->sales_unit, 'new' => $salesUnit];
+                    }
+                    if (abs((float) $trashedMatch->selling_price - $sellingPrice) > 0.001) {
+                        $diffs[] = [
+                            'field' => 'Selling Price',
+                            'old'   => '₦' . number_format((float) $trashedMatch->selling_price, 2),
+                            'new'   => '₦' . number_format($sellingPrice, 2),
+                        ];
+                    }
+                    $diffs[] = ['field' => 'Status', 'old' => 'Archived', 'new' => $isActive ? 'Active' : 'Inactive'];
+
+                    $summary['restore']++;
+                    $items[] = [
+                        'excel_row'  => $excelRow,
+                        'identifier' => $name,
+                        'action'     => 'restore',
+                        'diffs'      => $diffs,
+                        'details'    => "Exact match with archived '{$trashedMatch->name}' (deleted {$deletedOn}). Will unarchive and apply these values.",
+                        'error'      => null,
+                    ];
+                    continue;
+                }
+
+                $trashedExact = $allProducts->first(function ($existing) use ($name, $normName) {
+                    return $existing->deleted_at !== null
+                        && ($this->normalizeIngredientName($existing->name) === $normName || strtolower(trim($existing->name)) === strtolower($name));
+                });
+
+                if ($trashedExact) {
+                    $deletedOn = $trashedExact->deleted_at ? ' on ' . $trashedExact->deleted_at->format('d M Y') : '';
+                    $summary['error']++;
+                    $items[] = [
+                        'excel_row'         => $excelRow,
+                        'identifier'        => $name,
+                        'action'            => 'error',
+                        'error'             => "Archived match: '{$trashedExact->name}' was previously deleted{$deletedOn}. Click Edit and set Action to RESTORE to unarchive it, or rename this row.",
+                        'diffs'             => [],
+                        'potential_matches' => [[
+                            'id'         => $trashedExact->id,
+                            'name'       => $trashedExact->name,
+                            'base_unit'  => $trashedExact->sales_unit ?? 'Pcs',
+                            'stock'      => (float) ($trashedExact->stock_on_hand ?? 0),
+                            'similarity' => 100,
+                            'is_trashed' => true,
+                            'reason'     => "Archived{$deletedOn} — use RESTORE",
+                        ]],
+                        'details'           => 'Set Action to RESTORE to unarchive this record.',
+                    ];
+                    continue;
+                }
+
+                $diffs[] = ['field' => 'New Product', 'old' => '-', 'new' => $name];
+                $diffs[] = ['field' => 'Sales Unit', 'old' => '-', 'new' => $salesUnit];
+                $diffs[] = ['field' => 'Selling Price', 'old' => '-', 'new' => '₦' . number_format($sellingPrice, 2)];
+                $diffs[] = ['field' => 'Status', 'old' => '-', 'new' => $isActive ? 'Active' : 'Inactive'];
+
+                $stockNotice = $rawStockInfo !== ''
+                    ? "Note: '{$rawStockInfo}' in Current Stock (Info) is read-only and ignored; new products start at 0 stock (use Production or Opening Stock to add stock)."
+                    : "New product · Unit: {$salesUnit} · Initial stock will be 0";
+
+                $potentialMatches = $this->findSimilarProducts($name, $allProducts);
+                if (!empty($potentialMatches)) {
+                    $summary['duplicate']++;
+                    $items[] = [
+                        'excel_row'         => $excelRow,
+                        'identifier'        => $name,
+                        'action'            => 'duplicate',
+                        'diffs'             => $diffs,
+                        'potential_matches' => $potentialMatches,
+                        'details'           => $rawStockInfo !== '' ? $stockNotice : 'Possible duplicate of an existing product — review before confirming.',
+                        'error'             => null,
+                    ];
+                    continue;
+                }
+
+                $summary['create']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'create',
+                    'diffs'      => $diffs,
+                    'details'    => $stockNotice,
+                    'error'      => null,
+                ];
+                continue;
+            }
+
+            // Existing product: check for name collision if renamed (active or soft-deleted)
+            $conflict = $productsByName->get($normName)
+                ?? $allProducts->first(fn($p) => $p->deleted_at !== null && strtolower(trim($p->name)) === strtolower($name));
+            if ($conflict && $conflict->id !== $product->id) {
+                $summary['error']++;
+                $items[] = [
+                    'excel_row'  => $excelRow,
+                    'identifier' => $name,
+                    'action'     => 'error',
+                    'error'      => "Cannot rename '{$product->name}' to '{$name}' because another product with that name already exists.",
+                    'diffs'      => [],
+                    'details'    => 'Name uniqueness conflict',
+                ];
+                continue;
+            }
+
+            if ($product->name !== $name) {
+                $diffs[] = ['field' => 'Product Name', 'old' => $product->name, 'new' => $name];
+            }
+            if ($product->sales_unit !== $salesUnit) {
+                $diffs[] = ['field' => 'Sales Unit', 'old' => $product->sales_unit, 'new' => $salesUnit];
+            }
+            if (abs((float) $product->selling_price - $sellingPrice) > 0.001) {
+                $diffs[] = [
+                    'field' => 'Selling Price',
+                    'old'   => '₦' . number_format((float) $product->selling_price, 2),
+                    'new'   => '₦' . number_format($sellingPrice, 2),
+                ];
+            }
+            if ((bool) $product->is_active !== $isActive) {
+                $diffs[] = [
+                    'field' => 'Status',
+                    'old'   => $product->is_active ? 'Active' : 'Inactive',
+                    'new'   => $isActive ? 'Active' : 'Inactive',
+                ];
+            }
+
+            if (!empty($diffs)) {
+                $action = 'update';
+                $summary['update']++;
+            } else {
+                $summary['unchanged']++;
+            }
+
+            $stockInfo = number_format((float) ($product->stock_on_hand ?? 0), 0) . ' ' . ($product->sales_unit ?? $salesUnit);
+
             $items[] = [
+                'excel_row'  => $excelRow,
                 'identifier' => $name,
                 'action'     => $action,
                 'diffs'      => $diffs,
-                'details'    => "Price: ₦" . number_format($sellingPrice, 2),
+                'details'    => "Price: ₦" . number_format($sellingPrice, 2) . " · Stock preserved ({$stockInfo})",
                 'error'      => null,
             ];
         }
 
+        // Notify user about active products omitted from the uploaded sheet
+        foreach ($activeProducts as $dbProd) {
+            if (!isset($seenDbIds[$dbProd->id])) {
+                $summary['omitted']++;
+                $stockQty = number_format((float) ($dbProd->stock_on_hand ?? 0), 0);
+                $unitSym  = $dbProd->sales_unit ?? 'Pcs';
+                $items[] = [
+                    'excel_row'  => null,
+                    'identifier' => $dbProd->name,
+                    'action'     => 'omitted',
+                    'diffs'      => [
+                        ['field' => 'Workbook Presence', 'old' => 'In Catalogue', 'new' => 'Omitted from Sheet (Kept Untouched)'],
+                    ],
+                    'details'    => "Removed from Excel sheet — remains active in catalogue ({$stockQty} {$unitSym} in stock). Bulk upload never deletes products.",
+                    'error'      => null,
+                ];
+            }
+        }
+
         return compact('summary', 'items');
+    }
+
+    protected function findSimilarProducts(string $inputName, $allProducts): array
+    {
+        $normInput = $this->normalizeIngredientName($inputName);
+        if ($normInput === '') {
+            return [];
+        }
+
+        $matches = [];
+        foreach ($allProducts as $existing) {
+            $normExisting = $this->normalizeIngredientName($existing->name);
+            if ($normExisting === '') {
+                continue;
+            }
+
+            if ($normInput === $normExisting) {
+                $matches[] = [
+                    'id'         => $existing->id,
+                    'name'       => $existing->name,
+                    'base_unit'  => $existing->sales_unit ?? 'Pcs',
+                    'stock'      => (float) ($existing->stock_on_hand ?? 0),
+                    'similarity' => 100,
+                    'is_trashed' => $existing->deleted_at !== null,
+                    'reason'     => $existing->deleted_at ? 'Matches archived product' : 'Exact normalized name match',
+                ];
+                continue;
+            }
+
+            similar_text($normInput, $normExisting, $pct);
+            $lev    = levenshtein($normInput, $normExisting);
+            $maxLen = max(strlen($normInput), strlen($normExisting));
+
+            $isFuzzyMatch = ($pct >= 75.0)
+                || ($maxLen >= 4 && $lev <= 2)
+                || ($maxLen >= 8 && $lev <= 3);
+
+            if ($isFuzzyMatch) {
+                $matches[] = [
+                    'id'         => $existing->id,
+                    'name'       => $existing->name,
+                    'base_unit'  => $existing->sales_unit ?? 'Pcs',
+                    'stock'      => (float) ($existing->stock_on_hand ?? 0),
+                    'similarity' => round($pct),
+                    'is_trashed' => $existing->deleted_at !== null,
+                    'reason'     => $existing->deleted_at ? 'Similar to archived product' : round($pct) . '% similar',
+                ];
+            }
+        }
+
+        usort($matches, fn($a, $b) => $b['similarity'] <=> $a['similarity']);
+        return array_slice($matches, 0, 3);
     }
 
     // =========================================================================

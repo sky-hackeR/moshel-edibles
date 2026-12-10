@@ -161,7 +161,7 @@ class IngredientsExcelBulkTest extends TestCase
         // Action dropdown
         $actionValidation = $dataEntry->getCell('A2')->getDataValidation();
         $this->assertEquals(DataValidation::TYPE_LIST, $actionValidation->getType());
-        $this->assertEquals('"NEW,UPDATE,DELETE,KEEP"', $actionValidation->getFormula1());
+        $this->assertEquals('"NEW,UPDATE,DELETE,KEEP,RESTORE"', $actionValidation->getFormula1());
 
         // Base Unit dropdown
         $unitValidation = $dataEntry->getCell('C2')->getDataValidation();
@@ -487,5 +487,46 @@ class IngredientsExcelBulkTest extends TestCase
         @unlink($staged['file_path']);
         @unlink($productSheet->getPathname());
         Cache::forget('excel_staging_' . $token);
+    }
+
+    public function test_archived_ingredient_is_pointed_out_and_can_be_unarchived_via_restore(): void
+    {
+        [$g] = $this->seedUnits();
+        $admin = $this->createAdmin();
+
+        $archived = Ingredient::create([
+            'name'          => 'Cardamom Pods',
+            'slug'          => 'cardamom-pods',
+            'base_unit_id'  => $g->id,
+            'reorder_level' => 250,
+            'is_active'     => true,
+        ]);
+        $archivedInventory = Inventory::create([
+            'ingredient_id' => $archived->id,
+            'quantity'      => 0,
+            'average_cost'  => 0,
+        ]);
+        $archivedInventory->delete();
+        $archived->delete();
+
+        $file = $this->createUploadedWorkbook([
+            ['RESTORE', 'Cardamom Pods', 'g', '300', 'Active', '', '', ''],
+        ]);
+
+        $uploadResp = $this->actingAs($admin, 'admin')
+            ->post(route('admin.excel.ingredients.upload'), ['excel_file' => $file]);
+        $uploadResp->assertRedirect();
+
+        $token = basename(parse_url((string) $uploadResp->headers->get('Location'), PHP_URL_PATH));
+        $staged = Cache::get('excel_staging_' . $token);
+        $this->assertSame(1, $staged['analysis']['summary']['restore']);
+        $this->assertSame(0, $staged['analysis']['summary']['error']);
+
+        $this->actingAs($admin, 'admin')->post(route('admin.excel.commit', $token))->assertRedirect();
+
+        $restored = Ingredient::find($archived->id);
+        $this->assertNotNull($restored);
+        $this->assertNull($restored->deleted_at);
+        $this->assertEquals(300, (float) $restored->reorder_level);
     }
 }

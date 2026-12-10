@@ -52,7 +52,7 @@ class IngredientInstructionsSheet implements WithTitle, WithStyles
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A12:E12');
 
         $columns = [
-            ['A', 'Action', 'REQUIRED', 'Dropdown: NEW, UPDATE, DELETE, KEEP', 'KEEP = leave unchanged (or auto-detect edits). UPDATE = update existing item. NEW = add new ingredient. DELETE = request removal.'],
+            ['A', 'Action', 'REQUIRED', 'Dropdown: NEW, UPDATE, DELETE, KEEP, RESTORE', 'KEEP = leave unchanged. UPDATE = modify existing item. NEW = add new item. DELETE = request removal. RESTORE = unarchive a previously deleted item.'],
             ['B', 'Ingredient Name', 'REQUIRED', 'Text (Max 190 chars)', 'Enter a clear, unique ingredient name. Type new ingredients into the blank rows at the bottom.'],
             ['C', 'Base Unit', 'REQUIRED', 'Dropdown Selection', 'Choose a measurement unit from the dropdown (e.g., g, ml, pcs).'],
             ['D', 'Reorder Level', 'Optional', 'Number >= 0', 'Minimum stock level before low-stock warnings appear. Leave blank to use system defaults.'],
@@ -81,7 +81,8 @@ class IngredientInstructionsSheet implements WithTitle, WithStyles
             '• Green ("New Ingredient"): New item ready to be added.',
             '• Blue ("Existing Record"): Matched to an existing ingredient. Only changed fields will be updated.',
             '• Red ("Marked for Delete" or "Duplicate in Sheet"): Item marked for removal, or duplicate name found in this sheet.',
-            '• Amber ("Matches Existing Name"): Name matches an existing ingredient—review before uploading.',
+            '• Amber ("Matches Existing Name" / "Archived (Use RESTORE)"): Name matches an active or archived ingredient—set Action to RESTORE to unarchive an exact archived match.',
+            '• Purple ("Restore Archived"): Previously deleted ingredient ready to be unarchived and reactivated.',
             '• Removal Safeguards: Ingredients with stock, recipe usage, or purchase/production history cannot be removed and will block the upload until resolved.',
         ];
 

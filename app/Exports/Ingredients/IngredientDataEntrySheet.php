@@ -66,7 +66,11 @@ class IngredientDataEntrySheet implements FromCollection, WithTitle, WithHeading
 
         $dataRowCount   = max(1, $sheet->getHighestRow());
         $templateMaxRow = max($dataRowCount + 50, 150);
-        $snapshotLast   = max(7, $dataRowCount + 5);
+        $activeCount    = Ingredient::count();
+        $snapshotLast   = max(7, 6 + $activeCount);
+        $trashedCount   = Ingredient::onlyTrashed()->count();
+        $archivedStart  = max(6, 6 + $activeCount) + 4;
+        $archivedEnd    = $archivedStart + max(0, $trashedCount - 1);
 
         $baseUnitsCount = Unit::active()->whereColumn('symbol', 'base_unit')->count();
         if ($baseUnitsCount === 0) {
@@ -76,7 +80,10 @@ class IngredientDataEntrySheet implements FromCollection, WithTitle, WithHeading
 
         for ($row = 2; $row <= $templateMaxRow; $row++) {
             // Live Row Status formula (Column G)
-            $formula = "=IF(AND(TRIM(A{$row})=\"\",TRIM(B{$row})=\"\"),\"\",IF(UPPER(TRIM(A{$row}))=\"DELETE\",\"Marked for Delete\",IF(COUNTIF(B\$2:B\${$templateMaxRow},B{$row})>1,\"Duplicate in Sheet\",IF(H{$row}<>\"\",\"Existing Record\",IF(COUNTIF('Live DB Snapshot'!\$B\$7:\$B\${$snapshotLast},B{$row})>0,\"Matches Existing Name\",\"New Ingredient\")))))";
+            $archivedBranch = $trashedCount > 0
+                ? "IF(COUNTIF('Live DB Snapshot'!\$B\${$archivedStart}:\$B\${$archivedEnd},B{$row})>0,\"Archived (Use RESTORE)\",\"New Ingredient\")"
+                : "\"New Ingredient\"";
+            $formula = "=IF(AND(TRIM(A{$row})=\"\",TRIM(B{$row})=\"\"),\"\",IF(UPPER(TRIM(A{$row}))=\"DELETE\",\"Marked for Delete\",IF(UPPER(TRIM(A{$row}))=\"RESTORE\",\"Restore Archived\",IF(COUNTIF(B\$2:B\${$templateMaxRow},B{$row})>1,\"Duplicate in Sheet\",IF(H{$row}<>\"\",\"Existing Record\",IF(COUNTIF('Live DB Snapshot'!\$B\$7:\$B\${$snapshotLast},B{$row})>0,\"Matches Existing Name\",{$archivedBranch}))))))";
             $sheet->setCellValue("G{$row}", $formula);
 
             // Action Dropdown (Column A)
@@ -88,10 +95,10 @@ class IngredientDataEntrySheet implements FromCollection, WithTitle, WithHeading
             $actionValidation->setShowErrorMessage(true);
             $actionValidation->setShowDropDown(true);
             $actionValidation->setPromptTitle('Row Action');
-            $actionValidation->setPrompt('Choose NEW, UPDATE, DELETE, or KEEP.');
+            $actionValidation->setPrompt('Choose NEW, UPDATE, DELETE, KEEP, or RESTORE.');
             $actionValidation->setErrorTitle('Invalid Action');
-            $actionValidation->setError('Action must be NEW, UPDATE, DELETE, or KEEP.');
-            $actionValidation->setFormula1('"NEW,UPDATE,DELETE,KEEP"');
+            $actionValidation->setError('Action must be NEW, UPDATE, DELETE, KEEP, or RESTORE.');
+            $actionValidation->setFormula1('"NEW,UPDATE,DELETE,KEEP,RESTORE"');
 
             // Base Unit Dropdown (Column C) backed by Units Reference sheet
             $unitValidation = $sheet->getCell("C{$row}")->getDataValidation();
@@ -162,7 +169,15 @@ class IngredientDataEntrySheet implements FromCollection, WithTitle, WithHeading
         $condActionDelete->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FEE2E2');
         $condActionDelete->getStyle()->getFont()->getColor()->setRGB('B91C1C');
         $condActionDelete->getStyle()->getFont()->setBold(true);
-        $sheet->getStyle("A2:A{$templateMaxRow}")->setConditionalStyles([$condActionDelete]);
+
+        $condActionRestore = new Conditional();
+        $condActionRestore->setConditionType(Conditional::CONDITION_CELLIS)
+            ->setOperatorType(Conditional::OPERATOR_EQUAL)
+            ->addCondition('"RESTORE"');
+        $condActionRestore->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EDE9FE');
+        $condActionRestore->getStyle()->getFont()->getColor()->setRGB('6D28D9');
+        $condActionRestore->getStyle()->getFont()->setBold(true);
+        $sheet->getStyle("A2:A{$templateMaxRow}")->setConditionalStyles([$condActionDelete, $condActionRestore]);
 
         // Conditional Formatting for Row Status (Column G)
         $condMarkedDelete = new Conditional();
@@ -204,12 +219,30 @@ class IngredientDataEntrySheet implements FromCollection, WithTitle, WithHeading
         $condMatchDb->getStyle()->getFont()->getColor()->setRGB('B45309');
         $condMatchDb->getStyle()->getFont()->setBold(true);
 
+        $condRestoreArchived = new Conditional();
+        $condRestoreArchived->setConditionType(Conditional::CONDITION_CELLIS)
+            ->setOperatorType(Conditional::OPERATOR_EQUAL)
+            ->addCondition('"Restore Archived"');
+        $condRestoreArchived->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('EDE9FE');
+        $condRestoreArchived->getStyle()->getFont()->getColor()->setRGB('6D28D9');
+        $condRestoreArchived->getStyle()->getFont()->setBold(true);
+
+        $condArchivedMatch = new Conditional();
+        $condArchivedMatch->setConditionType(Conditional::CONDITION_CELLIS)
+            ->setOperatorType(Conditional::OPERATOR_EQUAL)
+            ->addCondition('"Archived (Use RESTORE)"');
+        $condArchivedMatch->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FEF3C7');
+        $condArchivedMatch->getStyle()->getFont()->getColor()->setRGB('B45309');
+        $condArchivedMatch->getStyle()->getFont()->setBold(true);
+
         $sheet->getStyle("G2:G{$templateMaxRow}")->setConditionalStyles([
             $condMarkedDelete,
+            $condRestoreArchived,
             $condNew,
             $condExisting,
             $condDupSheet,
             $condMatchDb,
+            $condArchivedMatch,
         ]);
 
         // Freeze header, add AutoFilter, set clean column widths, hide Internal ID (H)

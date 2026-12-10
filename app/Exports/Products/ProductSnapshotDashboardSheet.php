@@ -20,7 +20,7 @@ class ProductSnapshotDashboardSheet implements WithTitle, WithStyles
         ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_SNAPSHOT);
         ExcelStyleHelper::applyTitleBanner($sheet, 'A1:G1', 'MOSHEL ERP — CURRENT PRODUCTS & RETAIL STOCK', 'As of ' . now()->format('d M Y H:i'));
 
-        $products = Product::with(['recipe'])->orderBy('name', 'asc')->get();
+        $products = Product::with(['recipe.items'])->orderBy('name', 'asc')->get();
 
         $totalCount  = $products->count();
         $activeCount = $products->where('is_active', true)->count();
@@ -90,6 +90,39 @@ class ProductSnapshotDashboardSheet implements WithTitle, WithStyles
 
         $sheet->freezePane('A7');
         $sheet->setAutoFilter("A6:G" . max(7, $lastRow));
+
+        $archived = Product::onlyTrashed()->orderBy('deleted_at', 'desc')->get();
+        if ($archived->isNotEmpty()) {
+            $baseRow   = max(6, $lastRow);
+            $secRow    = $baseRow + 2;
+            $hdrRow    = $baseRow + 3;
+            $archStart = $baseRow + 4;
+
+            ExcelStyleHelper::applySectionHeader($sheet, "A{$secRow}:G{$secRow}", 'ARCHIVED / DELETED PRODUCTS (SET ACTION TO "RESTORE" IN DATA ENTRY TO UNARCHIVE)');
+            $sheet->fromArray(['Ref', 'Product Name', 'Sales Unit', 'Selling Price (₦)', 'Archived On', 'Status', 'How to Unarchive'], null, "A{$hdrRow}");
+            ExcelStyleHelper::applyHeaderStyle($sheet, "A{$hdrRow}:G{$hdrRow}");
+
+            $r = $archStart;
+            foreach ($archived as $p) {
+                $sheet->setCellValue("A{$r}", $p->id);
+                $sheet->setCellValue("B{$r}", $p->name);
+                $sheet->setCellValue("C{$r}", $p->sales_unit);
+                $sheet->setCellValue("D{$r}", (float) $p->selling_price);
+                $sheet->setCellValue("E{$r}", $p->deleted_at ? $p->deleted_at->format('d M Y H:i') : '-');
+                $sheet->setCellValue("F{$r}", 'Archived');
+                $sheet->setCellValue("G{$r}", 'Use Action = RESTORE');
+                $r++;
+            }
+            $archEnd = $r - 1;
+            ExcelStyleHelper::applyDataTableStyle($sheet, $archStart, $archEnd, 'A', 'G', true);
+            $sheet->getStyle("A{$archStart}:A{$archEnd}")->getAlignment()->setHorizontal('center');
+            $sheet->getStyle("C{$archStart}:C{$archEnd}")->getAlignment()->setHorizontal('center');
+            ExcelStyleHelper::applyCurrencyFormat($sheet, "D{$archStart}:D{$archEnd}");
+            $sheet->getStyle("F{$archStart}:F{$archEnd}")->getFont()->getColor()->setRGB(ExcelStyleHelper::COLOR_ACCENT_AMBER);
+            $sheet->getStyle("G{$archStart}:G{$archEnd}")->getFont()->getColor()->setRGB('6D28D9');
+            $sheet->getStyle("G{$archStart}:G{$archEnd}")->getFont()->setBold(true);
+        }
+
         ExcelStyleHelper::autoSizeColumns($sheet, 'A', 'G');
         ExcelStyleHelper::configurePrintSetup($sheet, true, 6);
         $sheet->getProtection()->setSheet(true);
