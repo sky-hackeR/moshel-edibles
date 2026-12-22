@@ -22,7 +22,8 @@ class StoreController extends Controller
         $products = Product::with([
             'storeProduct.primaryImage',
         ])
-            ->latest()
+            ->latest('created_at')
+            ->latest('id')
             ->get();
 
         $totalErpProducts = Product::count();
@@ -41,7 +42,7 @@ class StoreController extends Controller
         $featuredProducts = StoreProduct::where('is_featured', true)
             ->count();
 
-        return view('admin.store.home', [
+        return view('admin.store.product.index', [
             'products' => $products,
             'totalErpProducts' => $totalErpProducts,
             'totalStoreProducts' => $totalStoreProducts,

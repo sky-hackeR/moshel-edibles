@@ -48,11 +48,11 @@ class RecipeController extends Controller
             'items.ingredient.inventory',
             'items.ingredient.baseUnit',
             'items.unit',
-        ])->latest()->get();
+        ])->latest('created_at')->latest('id')->get();
         $products = Product::where('is_active', true)->orderBy('name', 'asc')->get();
         $ingredients = Ingredient::where('is_active', true)->orderBy('name', 'asc')->get();
         $units = Unit::all();
-        return view('admin.erp.recipes', [
+        return view('admin.erp.recipes.index', [
             'recipes'     => $recipes,
             'products'    => $products,
             'ingredients' => $ingredients,

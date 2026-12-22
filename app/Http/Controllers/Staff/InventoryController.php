@@ -30,9 +30,10 @@ class InventoryController extends Controller
     public function inventory() {
         $inventories = Inventory::with(['ingredient.baseUnit'])
             ->orderBy('updated_at', 'desc')
+            ->orderBy('id', 'desc')
             ->get();
 
-        return view('staff.inventory', [
+        return view('staff.inventory.index', [
             'inventories' => $inventories,
         ]);
     }

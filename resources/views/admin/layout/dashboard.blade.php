@@ -23,6 +23,7 @@
     <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/app.min.css') }}" rel="stylesheet" id="app-style"/>
+    <link href="{{ asset('assets/css/moshel-erp-components.css') }}" rel="stylesheet" type="text/css" />
 
     <link rel="stylesheet" href="{{ asset('assets/cdn.jsdelivr.net/gh/iconoir-icons/iconoir%40main/css/iconoir.css') }}">
 
@@ -491,6 +492,7 @@
 
 <!-- Datatable init js (cache busted) -->
 <script src="{{ asset('assets/js/pages/datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/datatables.init.js')) ? filemtime(public_path('assets/js/pages/datatables.init.js')) : '2.0.1' }}"></script>        
+<script src="{{ asset('assets/js/pages/excel-bulk-modal.init.js') }}?v={{ file_exists(public_path('assets/js/pages/excel-bulk-modal.init.js')) ? filemtime(public_path('assets/js/pages/excel-bulk-modal.init.js')) : '1.0.0' }}"></script>
 
 <script src="{{ asset('assets/js/app.js') }}"></script>
 

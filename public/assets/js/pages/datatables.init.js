@@ -16,7 +16,8 @@
 
     // 2. Set global defaults across ALL tables in the application
     $.extend(true, $.fn.dataTable.defaults, {
-        retrieve: true // Always return existing DataTable instance if already initialized
+        retrieve: true, // Always return existing DataTable instance if already initialized
+        order: []       // Preserve server-side ordering (latest first) instead of forcing col 0 sort
     });
 
     // 3. Safe idempotent initialization
@@ -26,7 +27,8 @@
             try {
                 if (!$.fn.DataTable.isDataTable('#datatable')) {
                     $('#datatable').DataTable({
-                        retrieve: true
+                        retrieve: true,
+                        order: []
                     });
                 }
             } catch (err) {
@@ -41,6 +43,7 @@
                     var btnTable = $('#datatable-buttons').DataTable({
                         lengthChange: false,
                         retrieve: true,
+                        order: [],
                         buttons: ['copy', 'excel', 'pdf', 'colvis']
                     });
                     if (btnTable && btnTable.buttons) {
