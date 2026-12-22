@@ -53,8 +53,11 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
         ], null, 'A2');
         $sheet->mergeCells('B4:H4');
         $sheet->getStyle('A2:H4')->getFont()->setName('Calibri')->setSize(10);
-        $sheet->getStyle('A2:A4')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
+        $sheet->getStyle('A2:A3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
         $sheet->getStyle('C2:C3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
+        $sheet->getStyle('B2:B3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_DARK);
+        $sheet->getStyle('D2:D3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_DARK);
+        $sheet->getStyle('A4')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
         $sheet->getStyle('B2:D3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(ExcelStyleHelper::COLOR_MUTED_BG);
         $sheet->getStyle('B4:H4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFFFFF');
         $sheet->getRowDimension(4)->setRowHeight(28);

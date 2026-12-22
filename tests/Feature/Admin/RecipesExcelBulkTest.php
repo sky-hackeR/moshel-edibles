@@ -140,6 +140,9 @@ class RecipesExcelBulkTest extends TestCase
         $this->assertSame('Chocolate Cake', $sheet->getCell('B2')->getValue());
         $this->assertSame('Chocolate Cake Standard', $sheet->getCell('B3')->getValue());
         $this->assertSame('KEEP', $sheet->getCell('D3')->getValue());
+        foreach (['A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3'] as $cell) {
+            $this->assertTrue((bool) $sheet->getStyle($cell)->getFont()->getBold(), "{$cell} should be bold for clear formula context.");
+        }
         $this->assertSame($product->id, $sheet->getCell('H8')->getValue());
         $this->assertFalse($sheet->getColumnDimension('F')->getVisible());
         $this->assertFalse($sheet->getColumnDimension('G')->getVisible());
