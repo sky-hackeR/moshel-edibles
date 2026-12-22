@@ -30,6 +30,18 @@
     $subRoleBadgeIcon = $isAdmin ? 'bx bx-key' : 'bx bx-store';
     $subRoleBadgeText = $isAdmin ? 'Administrator' : 'Floor Operations';
 
+    $staffRoles = $staffRoles ?? collect();
+    $staffPermissionsByGroup = $staffPermissionsByGroup ?? collect();
+    $staffPermissionSources = $staffPermissionSources ?? collect();
+    $staffPermissionCount = $staffPermissionCount ?? 0;
+    $staffRoleNames = $staffRoles->pluck('name')->implode(' • ');
+
+    if (!$isAdmin) {
+        $subRoleBadgeText = $staffRoleNames !== ''
+            ? $staffRoleNames
+            : ($staffPermissionCount > 0 ? 'Direct Access Only' : 'No Role Assigned');
+    }
+
     $standingLabel = $isAdmin ? 'Security Standing' : 'Station Access';
     $standingBadge = $isAdmin ? 'Secured' : 'Active';
     $privilegeIcon = $isAdmin ? 'bx bx-check-shield text-primary' : 'bx bx-store-alt text-primary';
@@ -52,6 +64,8 @@
     $personalCollapseId = $isAdmin ? 'collapsePersonalInfo' : 'collapseStaffPersonalInfo';
     $passwordHeadingId = $isAdmin ? 'headingPasswordSecurity' : 'headingStaffPasswordSecurity';
     $passwordCollapseId = $isAdmin ? 'collapsePasswordSecurity' : 'collapseStaffPasswordSecurity';
+    $accessHeadingId = 'headingStaffRoleAccess';
+    $accessCollapseId = 'collapseStaffRoleAccess';
 
     $currentPassId = $prefix . '_current_password';
     $newPassId = $prefix . '_new_password';
@@ -60,6 +74,12 @@
     $passwordNote = $isAdmin
         ? 'Password must be at least <strong>8 characters</strong>. Avoid reusing old passwords across other accounts.'
         : 'Password must be at least <strong>8 characters</strong>. Never share your password with other staff members.';
+
+    if (!$isAdmin) {
+        $privilegeText = $staffPermissionCount === 1
+            ? '1 Active Operational Capability'
+            : $staffPermissionCount . ' Active Operational Capabilities';
+    }
 @endphp
 
 <style>
@@ -199,7 +219,7 @@
                 <p class="text-muted font-size-13 mb-3">{{ $user->email ?? '' }}</p>
 
                 <div class="d-flex flex-wrap gap-2 mb-3">
-                    <span class="badge {{ $subRoleBadgeClass }} font-size-11 px-2.5 py-1 rounded-pill">
+                    <span class="badge {{ $subRoleBadgeClass }} font-size-11 px-2.5 py-1 rounded-pill" @if(!$isAdmin && $staffRoleNames !== '') title="{{ $staffRoleNames }}" @endif>
                         <i class="{{ $subRoleBadgeIcon }} me-1"></i> {{ $subRoleBadgeText }}
                     </span>
                     <span class="badge bg-light text-dark border font-size-11 px-2.5 py-1 rounded-pill">
@@ -398,6 +418,99 @@
                     </div>
                 </div>
             </div>
+
+            @if(!$isAdmin)
+                {{-- ACCORDION ITEM 3: ROLE & ACCESS (STAFF ONLY) --}}
+                <div class="accordion-item border-0 shadow-sm mb-4">
+                    <h2 class="accordion-header" id="{{ $accessHeadingId }}">
+                        <button class="accordion-button bg-white py-3 px-4 collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#{{ $accessCollapseId }}" aria-expanded="false" aria-controls="{{ $accessCollapseId }}">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="avatar-xs flex-shrink-0">
+                                    <span class="avatar-title bg-success-subtle text-success rounded-circle">
+                                        <i class="bx bx-shield-quarter font-size-18"></i>
+                                    </span>
+                                </span>
+                                <div>
+                                    <h5 class="mb-0 fw-bold text-dark font-size-15">My Role &amp; Access</h5>
+                                    <small class="text-muted">Review the operational roles and capabilities currently assigned to your account.</small>
+                                </div>
+                            </div>
+                        </button>
+                    </h2>
+                    <div id="{{ $accessCollapseId }}" class="accordion-collapse collapse" aria-labelledby="{{ $accessHeadingId }}" data-bs-parent="#{{ $accordionId }}">
+                        <div class="accordion-body p-4 bg-white border-top">
+                            <div class="alert alert-light border font-size-12 mb-4 p-3 rounded-3">
+                                <div class="d-flex align-items-start gap-2 text-muted">
+                                    <i class="bx bx-info-circle text-success font-size-16 mt-0.5"></i>
+                                    <span>This is a read-only summary of your current access. Your administrator manages roles and any additional permissions.</span>
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                <div>
+                                    <h6 class="mb-1 fw-bold text-dark font-size-13">Assigned Operational Roles</h6>
+                                    <p class="text-muted font-size-12 mb-0">Roles provide your normal day-to-day workspace access.</p>
+                                </div>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill font-size-11 px-3 py-1">
+                                    {{ $staffPermissionCount }} {{ Illuminate\Support\Str::plural('active capability', $staffPermissionCount) }}
+                                </span>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-2 mb-4">
+                                @forelse($staffRoles as $role)
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill font-size-11 px-3 py-2" title="{{ $role->description }}">
+                                        <i class="bx bx-shield-quarter me-1"></i>{{ $role->name }}
+                                    </span>
+                                @empty
+                                    <span class="text-warning font-size-12"><i class="bx bx-error-circle me-1"></i>No operational role is currently assigned.</span>
+                                @endforelse
+                            </div>
+
+                            <h6 class="mb-1 fw-bold text-dark font-size-13">Current Capabilities</h6>
+                            <p class="text-muted font-size-12 mb-3">Only capabilities that are active for your account are shown below.</p>
+
+                            @forelse($staffPermissionsByGroup as $group => $permissions)
+                                <div class="border rounded-3 mb-3 overflow-hidden">
+                                    <div class="bg-light px-3 py-2 border-bottom d-flex align-items-center justify-content-between">
+                                        <span class="fw-semibold text-dark font-size-12">{{ $group }}</span>
+                                        <span class="badge bg-white text-muted border font-size-10 rounded-pill">{{ $permissions->count() }}</span>
+                                    </div>
+                                    <div class="p-3">
+                                        <div class="row g-3">
+                                            @foreach($permissions as $permission)
+                                                @php
+                                                    $source = $staffPermissionSources->get($permission->id, ['direct' => false, 'roles' => collect()]);
+                                                    $viaRoles = $source['roles'];
+                                                    $isDirect = $source['direct'];
+                                                @endphp
+                                                <div class="col-md-6">
+                                                    <div class="d-flex align-items-start gap-2">
+                                                        <i class="bx bx-check-circle text-success font-size-17 mt-0.5"></i>
+                                                        <div>
+                                                            <span class="d-block text-dark fw-semibold font-size-12">{{ $permission->label }}</span>
+                                                            <small class="d-block font-size-11 {{ $isDirect ? 'text-primary' : 'text-success' }}">
+                                                                @if($isDirect && $viaRoles->isNotEmpty())
+                                                                    Additional access + included with {{ $viaRoles->implode(', ') }}
+                                                                @elseif($isDirect)
+                                                                    Additional access granted to you
+                                                                @else
+                                                                    Included with {{ $viaRoles->implode(', ') }}
+                                                                @endif
+                                                            </small>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                </div>
+                            @empty
+                                <div class="text-muted font-size-12 border rounded-3 p-3">No operational capabilities are currently assigned to this account.</div>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 </div>
