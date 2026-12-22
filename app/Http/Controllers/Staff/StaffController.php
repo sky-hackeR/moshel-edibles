@@ -200,8 +200,21 @@ class StaffController extends Controller
     public function profile()
     {
         $staff = Auth::guard('staff')->user() ?? Auth::user();
+
+        $staff->load(['roles.permissions', 'directPermissions']);
+        $staffPermissions = $staff->effectivePermissions()
+            ->sortBy([
+                ['group_name', 'asc'],
+                ['label', 'asc'],
+            ])
+            ->values();
+
         return view('staff.users.profile', [
-            'staff' => $staff
+            'staff' => $staff,
+            'staffRoles' => $staff->roles->sortBy('name')->values(),
+            'staffPermissionsByGroup' => $staffPermissions->groupBy('group_name'),
+            'staffPermissionSources' => $staff->permissionSources(),
+            'staffPermissionCount' => $staffPermissions->count(),
         ]);
     }
 

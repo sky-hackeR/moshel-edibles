@@ -4,6 +4,7 @@ namespace Tests\Feature\Admin;
 
 use Tests\TestCase;
 use App\Models\Admin;
+use App\Models\Permission;
 use App\Models\Staff;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -52,6 +53,8 @@ class ProfileManagementTest extends TestCase
         $response->assertSee($admin->name);
         $response->assertSee($admin->email);
         $response->assertSee('Administrator');
+        $response->assertSee('header-profile-initials', false);
+        $response->assertDontSee('assets/images/users/avatar-1.jpg', false);
         $response->assertViewHas('admin');
     }
 
@@ -105,8 +108,27 @@ class ProfileManagementTest extends TestCase
         $response->assertSee('Password & Security', false);
         $response->assertSee($staff->name);
         $response->assertSee($staff->email);
-        $response->assertSee('Floor Operations');
+        $response->assertSee('Cashier');
+        $response->assertSee('header-profile-initials', false);
+        $response->assertDontSee('assets/images/users/avatar-1.jpg', false);
         $response->assertViewHas('staff');
+    }
+
+    public function test_staff_profile_shows_only_active_roles_and_capabilities_with_their_source()
+    {
+        $staff = $this->createStaff();
+        $staff->directPermissions()->attach(Permission::where('name', 'inventory.cost.view')->value('id'));
+
+        $response = $this->actingAs($staff, 'staff')->get('/staff/profile');
+
+        $response->assertOk();
+        $response->assertSee('My Role &amp; Access', false);
+        $response->assertSee('Cashier');
+        $response->assertSee('Open POS terminal');
+        $response->assertSee('Included with Cashier');
+        $response->assertSee('View inventory costs');
+        $response->assertSee('Additional access granted to you');
+        $response->assertDontSee('Manage units of measure');
     }
 
     public function test_staff_can_update_profile_details()
