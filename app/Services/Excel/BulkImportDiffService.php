@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use App\Services\Excel\RecipeWorkbookValidator;
 
 class BulkImportDiffService
 {
@@ -127,7 +128,7 @@ class BulkImportDiffService
             ],
             'recipes' => [
                 'label'    => 'Recipes',
-                'required' => ['product_name_or_id', 'ingredient_name_or_id'],
+                'required' => ['recipe_action', 'product_name', 'recipe_name', 'ingredient_name', 'recipe_unit', 'quantity'],
                 'any_of'   => [],
             ],
             'stockIn' => [
@@ -193,173 +194,83 @@ class BulkImportDiffService
     // =========================================================================
     protected function analyzeRecipes(array $rows): array
     {
-        $productsByName = Product::all()->keyBy(function ($p) {
-            return strtolower(trim($p->name));
-        });
-        $productsById = Product::all()->keyBy('id');
-
-        $ingredientsByName = Ingredient::all()->keyBy(function ($i) {
-            return strtolower(trim($i->name));
-        });
-        $ingredientsById = Ingredient::all()->keyBy('id');
-
-        $unitsBySymbol = Unit::all()->keyBy(function ($u) {
-            return strtolower(trim($u->symbol));
-        });
-
-        // Group rows by product
-        $grouped = [];
-        foreach ($rows as $index => $row) {
-            $productKey = trim($row['product_name_or_id'] ?? '');
-            if (empty($productKey)) {
-                continue;
-            }
-            // Skip sample placeholder if unchanged
-            if ($productKey === 'Family Loaf 800g' && trim($row['recipe_notes'] ?? '') === 'Base flour per loaf') {
-                continue;
-            }
-
-            $product = is_numeric($productKey)
-                ? $productsById->get((int) $productKey)
-                : $productsByName->get(strtolower($productKey));
-
-            $dbNote = trim((string)($product->recipe->note ?? ''));
-
-            if (!isset($grouped[$productKey])) {
-                $grouped[$productKey] = [
-                    'recipe_name' => trim($row['recipe_name'] ?? ''),
-                    'notes'       => trim($row['recipe_notes'] ?? ''),
-                    'items'       => [],
-                ];
-            } else {
-                $incomingNote = trim($row['recipe_notes'] ?? '');
-                if (!empty($incomingNote) && $incomingNote !== $dbNote) {
-                    $grouped[$productKey]['notes'] = $incomingNote;
-                }
-
-                $incomingName = trim($row['recipe_name'] ?? '');
-                if (!empty($incomingName)) {
-                    $grouped[$productKey]['recipe_name'] = $incomingName;
-                }
-            }
-
-            $grouped[$productKey]['items'][] = [
-                'ingredient_key' => trim($row['ingredient_name_or_id'] ?? ''),
-                'unit_symbol'    => trim($row['unit_symbol'] ?? ''),
-                'quantity'       => (float) ($row['quantity'] ?? 0),
-            ];
-        }
-
+        $inspection = app(RecipeWorkbookValidator::class)->inspect(collect($rows));
         $items = [];
-        $summary = ['total' => 0, 'create' => 0, 'update' => 0, 'unchanged' => 0, 'error' => 0];
+        $summary = ['total' => 0, 'create' => 0, 'update' => 0, 'restore' => 0, 'unchanged' => 0, 'error' => 0];
 
-        foreach ($grouped as $productKey => $group) {
+        foreach ($inspection['groups'] as $group) {
             $summary['total']++;
+            $product = $group['product'];
+            $excelRows = array_values(array_unique($group['excel_rows']));
+            $lineItems = collect($group['line_items'])
+                ->map(fn ($line) => [
+                    'ingredient' => $line['ingredient']->name,
+                    'quantity' => $line['quantity'],
+                    'unit' => $line['unit']->symbol,
+                    'excel_row' => $line['excel_row'],
+                ])
+                ->values()
+                ->all();
+            $identifier = $product?->name
+                ?? ($group['raw_product_name'] ?: ('Product ID #' . ($group['raw_product_id'] ?? 'unknown')));
 
-            $product = is_numeric($productKey)
-                ? $productsById->get((int) $productKey)
-                : $productsByName->get(strtolower($productKey));
-
-            if (!$product) {
+            if (!empty($group['issues'])) {
                 $summary['error']++;
                 $items[] = [
-                    'identifier' => $productKey,
-                    'action'     => 'error',
-                    'error'      => "Product '{$productKey}' does not exist in the database.",
-                    'diffs'      => [],
-                    'details'    => 'Unknown product reference',
+                    'excel_row' => $excelRows[0] ?? null,
+                    'excel_rows' => $excelRows,
+                    'identifier' => $identifier,
+                    'action' => 'error',
+                    'error' => collect($group['issues'])->map(fn ($issue) => 'Row ' . $issue['row'] . ': ' . $issue['message'])->implode(' '),
+                    'diffs' => [],
+                    'details' => count($excelRows) . ' workbook line(s) grouped as one product formula.',
+                    'recipe_name' => $group['recipe_name'],
+                    'recipe_action' => $group['action'],
+                    'recipe_note' => $group['note'],
+                    'formula_lines' => $lineItems,
                 ];
                 continue;
             }
 
-            $existingRecipe = Recipe::with('items.ingredient', 'items.unit')
-                ->where('product_id', $product->id)
-                ->first();
-
+            $operation = $group['operation'];
+            $summary[$operation]++;
+            $existingRecipe = $group['existing_recipe'];
+            $oldFormula = $existingRecipe
+                ? $existingRecipe->items->map(fn ($item) => $item->ingredient->name . ' (' . $item->quantity . ' ' . $item->unit->symbol . ')')->implode(', ')
+                : 'None';
+            $newFormula = collect($lineItems)
+                ->map(fn ($line) => $line['ingredient'] . ' (' . $line['quantity'] . ' ' . $line['unit'] . ')')
+                ->implode(', ');
             $diffs = [];
-            $action = 'unchanged';
 
-            if (!$existingRecipe) {
-                $action = 'create';
-                $diffs[] = [
-                    'field' => 'New Recipe Definition',
-                    'old'   => 'None',
-                    'new'   => $group['recipe_name'] ?: ($product->name . ' Recipe'),
-                ];
-                $diffs[] = [
-                    'field' => 'Ingredients Count',
-                    'old'   => '0',
-                    'new'   => count($group['items']) . ' raw materials',
-                ];
-                if (!empty($group['notes'])) {
-                    $diffs[] = [
-                        'field' => 'Recipe Note',
-                        'old'   => '-',
-                        'new'   => $group['notes'],
-                    ];
+            if ($operation === 'create') {
+                $diffs[] = ['field' => 'New Recipe', 'old' => 'None', 'new' => $group['recipe_name']];
+                $diffs[] = ['field' => 'Formula', 'old' => '-', 'new' => $newFormula];
+            } elseif ($operation === 'restore') {
+                $diffs[] = ['field' => 'Archived Recipe', 'old' => $existingRecipe?->name ?? 'Archived formula', 'new' => $group['recipe_name'] . ' (restored)'];
+                $diffs[] = ['field' => 'Formula', 'old' => 'Archived definition', 'new' => $newFormula];
+            } elseif ($operation === 'update') {
+                if ($existingRecipe->name !== $group['recipe_name']) {
+                    $diffs[] = ['field' => 'Recipe Name', 'old' => $existingRecipe->name, 'new' => $group['recipe_name']];
                 }
-                $summary['create']++;
-            } else {
-                // Check Recipe Name
-                $newRecipeName = $group['recipe_name'] ?: $existingRecipe->name;
-                if ($existingRecipe->name !== $newRecipeName) {
-                    $diffs[] = [
-                        'field' => 'Recipe Name',
-                        'old'   => $existingRecipe->name,
-                        'new'   => $newRecipeName,
-                    ];
+                if (trim((string) $existingRecipe->note) !== trim((string) $group['note'])) {
+                    $diffs[] = ['field' => 'Recipe Notes', 'old' => $existingRecipe->note ?: '(Empty)', 'new' => $group['note'] ?: '(Cleared)'];
                 }
-
-                // Check Recipe Notes
-                $oldNote = trim((string) $existingRecipe->note);
-                $newNote = trim((string) $group['notes']);
-                if ($oldNote !== $newNote) {
-                    $diffs[] = [
-                        'field' => 'Recipe Notes',
-                        'old'   => $oldNote ?: '(Empty)',
-                        'new'   => $newNote ?: '(Cleared)',
-                    ];
-                }
-
-                // Compare Ingredients BOM items
-                $oldItemsMap = [];
-                foreach ($existingRecipe->items as $item) {
-                    $ingName = $item->ingredient->name ?? $item->ingredient_id;
-                    $symbol  = $item->unit->symbol ?? '';
-                    $oldItemsMap[$ingName] = (float) $item->quantity . ' ' . $symbol;
-                }
-
-                $newItemsMap = [];
-                foreach ($group['items'] as $item) {
-                    $ingObj = is_numeric($item['ingredient_key'])
-                        ? $ingredientsById->get((int) $item['ingredient_key'])
-                        : $ingredientsByName->get(strtolower($item['ingredient_key']));
-                    $name = $ingObj ? $ingObj->name : $item['ingredient_key'];
-                    $newItemsMap[$name] = $item['quantity'] . ' ' . $item['unit_symbol'];
-                }
-
-                if ($oldItemsMap !== $newItemsMap) {
-                    $diffs[] = [
-                        'field' => 'Formula Ingredients (BOM)',
-                        'old'   => count($oldItemsMap) . ' items: ' . implode(', ', array_map(fn($k, $v) => "$k ($v)", array_keys($oldItemsMap), $oldItemsMap)),
-                        'new'   => count($newItemsMap) . ' items: ' . implode(', ', array_map(fn($k, $v) => "$k ($v)", array_keys($newItemsMap), $newItemsMap)),
-                    ];
-                }
-
-                if (!empty($diffs)) {
-                    $action = 'update';
-                    $summary['update']++;
-                } else {
-                    $summary['unchanged']++;
-                }
+                $diffs[] = ['field' => 'Formula Lines', 'old' => $oldFormula, 'new' => $newFormula];
             }
 
             $items[] = [
-                'identifier' => $product->name,
-                'action'     => $action,
-                'diffs'      => $diffs,
-                'details'    => count($group['items']) . ' ingredient line(s)',
-                'error'      => null,
+                'excel_row' => $excelRows[0] ?? null,
+                'excel_rows' => $excelRows,
+                'identifier' => $identifier,
+                'action' => $operation,
+                'diffs' => $diffs,
+                'details' => count($lineItems) . ' ingredient line(s) across workbook rows ' . implode(', ', $excelRows) . '.',
+                'error' => null,
+                'recipe_name' => $group['recipe_name'],
+                'recipe_action' => $group['action'],
+                'recipe_note' => $group['note'],
+                'formula_lines' => $lineItems,
             ];
         }
 

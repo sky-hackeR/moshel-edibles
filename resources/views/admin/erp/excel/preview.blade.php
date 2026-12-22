@@ -106,6 +106,10 @@
     </div>
 @endif
 
+@if($domain === 'recipes')
+    @include('admin.erp.excel.partials.recipe-formula-preview')
+@endif
+
 {{-- ACTION & FILTER TOOLBAR --}}
 @include('admin.erp.excel.partials.action-toolbar')
 
@@ -129,7 +133,7 @@
             <table class="table table-hover align-middle mb-0" id="diffTable">
                 <thead class="table-light">
                     <tr>
-                        <th style="width: 75px;" class="text-center font-size-11 text-uppercase text-muted">Row</th>
+                        <th style="width: 100px;" class="text-center font-size-11 text-uppercase text-muted">{{ $domain === 'recipes' ? 'Workbook Rows' : 'Row' }}</th>
                         <th style="width: 210px;" class="font-size-11 text-uppercase text-muted">Record Identifier</th>
                         <th style="width: 170px;" class="text-center font-size-11 text-uppercase text-muted">Operation</th>
                         <th class="font-size-11 text-uppercase text-muted">Proposed Changes &amp; Details</th>
@@ -143,7 +147,9 @@
                     @forelse($items as $item)
                         <tr class="diff-row diff-type-{{ $item['action'] }}">
                             <td class="text-center text-muted font-size-12 fw-semibold">
-                                @if(!empty($item['excel_row']))
+                                @if($domain === 'recipes' && !empty($item['excel_rows']))
+                                    <span class="badge bg-light text-dark border font-size-11">Rows {{ implode(', ', $item['excel_rows']) }}</span>
+                                @elseif(!empty($item['excel_row']))
                                     <span class="badge bg-light text-dark border font-size-11">Row {{ $item['excel_row'] }}</span>
                                 @else
                                     <span class="text-muted font-size-11">DB</span>

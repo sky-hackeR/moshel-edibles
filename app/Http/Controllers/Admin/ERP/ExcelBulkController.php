@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
 use App\Services\Excel\BulkImportDiffService;
@@ -319,6 +320,9 @@ class ExcelBulkController extends Controller
                 if (!empty($sheet->errorsList)) {
                     $msg .= " Warnings: " . implode('; ', array_slice($sheet->errorsList, 0, 3));
                 }
+            } elseif ($domain === 'recipes' && isset($import)) {
+                $sheet = $import->getDataSheetImport();
+                $msg = "Recipes applied: {$sheet->recipesCreated} created, {$sheet->recipesUpdated} updated, {$sheet->recipesRestored} restored, {$sheet->recipesUnchanged} unchanged. {$sheet->itemsConfigured} formula line(s) configured.";
             } else {
                 $summary = $analysis['summary'];
                 $msg = "Changes applied successfully: {$summary['update']} updated, {$summary['create']} created, {$summary['unchanged']} unchanged.";
@@ -326,6 +330,10 @@ class ExcelBulkController extends Controller
             alert()->success('Bulk Import Confirmed', $msg)->persistent('Close');
         } catch (ExcelValidationException $e) {
             $this->handleValidationException($e);
+            return redirect()->route('admin.excel.preview', $token);
+        } catch (ValidationException $e) {
+            $messages = collect($e->errors())->flatten()->take(4)->implode('; ');
+            alert()->error('Workbook Validation Failed', $messages)->persistent('Close');
             return redirect()->route('admin.excel.preview', $token);
         } catch (\Throwable $e) {
             alert()->error('Import Failed', $e->getMessage())->persistent('Close');

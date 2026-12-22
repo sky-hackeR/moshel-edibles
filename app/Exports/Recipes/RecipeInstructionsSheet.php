@@ -3,8 +3,8 @@
 namespace App\Exports\Recipes;
 
 use App\Exports\Common\ExcelStyleHelper;
-use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class RecipeInstructionsSheet implements WithTitle, WithStyles
@@ -17,22 +17,22 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
     public function styles(Worksheet $sheet)
     {
         ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_GUIDE);
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — RECIPES & FORMULAS GUIDE', 'How to define product recipes and ingredient quantities');
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP - RECIPES & FORMULAS GUIDE', 'How to define safe product recipes and ingredient quantities');
 
         ExcelStyleHelper::applyNoticeBox(
             $sheet,
             'A3:E3',
-            'IMPORTANT: One product recipe can span multiple rows (one row per ingredient). Re-uploading a product\'s recipe replaces its ingredient list with the new formula.',
+            'IMPORTANT: One product formula spans multiple rows (one row per ingredient). Keep the same Product, Recipe Name, and Recipe Action on every line. Rows may be sorted in Excel: Moshel groups them safely by the hidden Product ID.',
             'info'
         );
 
         ExcelStyleHelper::applySectionHeader($sheet, 'A5:E5', '1. WORKSHEET OVERVIEW');
 
         $structureInfo = [
-            ['Instructions & Rules', 'This guide explaining how product formulas and ingredient lists are structured.'],
-            ['Products Reference', 'Read-only list of active products and whether they already have a recipe.'],
-            ['Ingredients Reference', 'Read-only list of active ingredients, stock balances, and base units.'],
-            ['Data Entry', 'Your recipe sheet. Define each ingredient and quantity needed per product yield.'],
+            ['Instructions & Rules', 'This guide explains how product formulas and ingredient lists are structured.'],
+            ['Products Reference', 'Read-only active products and their current recipe status.'],
+            ['Ingredients Reference', 'Read-only active ingredients, stock balances, and base units.'],
+            ['Data Entry', 'One row per ingredient, grouped safely into each product formula.'],
         ];
         foreach ($structureInfo as $i => $row) {
             $r = 6 + $i;
@@ -45,17 +45,17 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
         }
 
         ExcelStyleHelper::applySectionHeader($sheet, 'A11:E11', '2. DATA ENTRY COLUMNS');
-
         $sheet->fromArray(['Column', 'Field Name', 'Required?', 'Allowed Values', 'How It Works'], null, 'A12');
         ExcelStyleHelper::applyHeaderStyle($sheet, 'A12:E12');
 
         $columns = [
-            ['A', 'product_name_or_id', 'REQUIRED', 'Name or Ref from Sheet 2', 'The finished product that this recipe produces.'],
-            ['B', 'recipe_name', 'REQUIRED', 'Text', 'Formula name or batch description (e.g., "Standard Formula").'],
-            ['C', 'ingredient_name_or_id', 'REQUIRED', 'Name or Ref from Sheet 3', 'The raw ingredient used in this recipe.'],
-            ['D', 'unit_symbol', 'REQUIRED', 'Valid Unit (g, ml, pcs, kg)', 'Measurement unit used for this ingredient in the recipe.'],
-            ['E', 'quantity', 'REQUIRED', 'Number > 0', 'Exact quantity of this ingredient required per unit yield.'],
-            ['F', 'recipe_notes', 'Optional', 'Text', 'Preparation notes, baking temperatures, or mixing steps.'],
+            ['A', 'recipe_action', 'REQUIRED', 'NEW, UPDATE, KEEP, RESTORE', 'Repeat the same action for every ingredient line in one product formula.'],
+            ['B', 'product_name', 'REQUIRED', 'Exact name from Products Reference', 'The finished product that this formula produces.'],
+            ['C', 'recipe_name', 'REQUIRED', 'Text', 'Repeat the same formula name on every ingredient line for that product.'],
+            ['D', 'ingredient_name', 'REQUIRED', 'Exact name from Ingredients Reference', 'The raw ingredient used in this formula.'],
+            ['E', 'recipe_unit', 'REQUIRED', 'Compatible recipe unit', 'Must match the ingredient base-unit type: mass, volume, or count.'],
+            ['F', 'quantity', 'REQUIRED', 'Number greater than zero', 'Exact quantity of this ingredient needed per product yield.'],
+            ['G', 'recipe_notes', 'Optional', 'Text', 'Repeat the note or enter it once for the product formula.'],
         ];
 
         foreach ($columns as $idx => $row) {
@@ -63,27 +63,28 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
             $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
-        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 18, 'A', 'E', true);
-        for ($r = 13; $r <= 18; $r++) {
-            $sheet->getRowDimension($r)->setRowHeight(24);
+        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 19, 'A', 'E', true);
+        for ($r = 13; $r <= 19; $r++) {
+            $sheet->getRowDimension($r)->setRowHeight(28);
             $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
             $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
         }
 
-        ExcelStyleHelper::applySectionHeader($sheet, 'A20:E20', '3. GROUPING & PRODUCTION RULES');
-
+        ExcelStyleHelper::applySectionHeader($sheet, 'A21:E21', '3. GROUPING & PRODUCTION RULES');
         $rules = [
-            '• Multiple Rows per Product: To define a recipe with 5 ingredients, enter 5 rows with the same product_name_or_id.',
-            '• Production Deduction: When a production batch is recorded, the system automatically deducts these ingredient quantities from stock.',
-            '• Sample Row: Replace or remove the sample placeholder row if no recipes exist yet.',
+            '- One Formula per Product: For a five-ingredient recipe, enter five rows with the same Product Name, Recipe Name, and Recipe Action.',
+            '- Safe Sorting: You may sort or filter Excel rows. Hidden Product and Ingredient IDs keep each line assigned to the right product.',
+            '- Full Formula Updates: UPDATE replaces the complete ingredient list for that product only after every line passes validation.',
+            '- KEEP Is Protective: If anything changes in an active formula, use UPDATE on every line for that product.',
+            '- Production Deduction: When a production batch is recorded, the system automatically deducts these ingredient quantities from stock.',
         ];
 
         foreach ($rules as $i => $rule) {
-            $r = 21 + $i;
+            $r = 22 + $i;
             $sheet->setCellValue("A{$r}", $rule);
             $sheet->mergeCells("A{$r}:E{$r}");
             $sheet->getStyle("A{$r}")->getFont()->setName('Calibri')->setSize(10);
-            $sheet->getRowDimension($r)->setRowHeight(20);
+            $sheet->getRowDimension($r)->setRowHeight(24);
         }
 
         $sheet->getColumnDimension('A')->setWidth(18);
