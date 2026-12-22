@@ -6,6 +6,14 @@
     $workspaceHome = $isDelegatedStaff ? url('/staff/home') : url('/admin/home');
     $profileUrl = $isDelegatedStaff ? url('/staff/profile') : url('/admin/profile');
     $logoutUrl = $isDelegatedStaff ? url('/staff/logout') : url('/admin/logout');
+    $portalInitials = collect(explode(' ', trim($portalUser?->name ?? '')))
+        ->filter()
+        ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
+        ->take(2)
+        ->implode('');
+    if ($portalInitials === '') {
+        $portalInitials = $isDelegatedStaff ? 'S' : 'A';
+    }
 @endphp
 <!doctype html>
 <html lang="en">
@@ -111,6 +119,21 @@
         body.vertical-collpsed .admin-workspace-btn span.tab-text {
             display: none !important;
         }
+        .header-profile-initials {
+            width: 36px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            vertical-align: middle;
+        }
+        .header-profile-initials.admin { background: linear-gradient(135deg, #581a62, #8f2e99); }
+        .header-profile-initials.staff { background: linear-gradient(135deg, #059669, #10b981); }
     </style>
 
     <!-- HugeRTE WYSIWYG Editor (Open-source drop-in replacement for TinyMCE) -->
@@ -250,7 +273,7 @@
             <div class="d-flex">
                 <div class="dropdown">
                     <button class="btn header-item" data-bs-toggle="dropdown">
-                        <img class="rounded-circle header-profile-user" src="{{ asset('assets/images/users/avatar-1.jpg') }}">
+                        <span class="header-profile-initials {{ $isDelegatedStaff ? 'staff' : 'admin' }}" aria-hidden="true">{{ $portalInitials }}</span>
                         <span class="d-none d-xl-inline-block ms-1">{{ $portalUser?->name ?? 'Admin User' }}</span>
                         <i class="mdi mdi-chevron-down"></i>
                     </button>

@@ -1,5 +1,13 @@
 @php
     $staff = Auth::guard('staff')->user();
+    $staffInitials = collect(explode(' ', trim($staff?->name ?? '')))
+        ->filter()
+        ->map(fn ($part) => strtoupper(substr($part, 0, 1)))
+        ->take(2)
+        ->implode('');
+    if ($staffInitials === '') {
+        $staffInitials = 'S';
+    }
 @endphp
 <!doctype html>
 <html lang="en">
@@ -48,6 +56,21 @@
         @media (min-width: 1400px) {
             .staff-adaptive-card-grid[data-item-count="5"] { --staff-grid-columns: 5; }
         }
+
+        .header-profile-initials {
+            width: 36px;
+            height: 36px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #059669, #10b981);
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            vertical-align: middle;
+        }
     </style>
 </head>
 
@@ -86,7 +109,7 @@
             <div class="d-flex">
                 <div class="dropdown d-inline-block">
                     <button type="button" class="btn header-item waves-effect" id="page-header-user-dropdown" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                        <img class="rounded-circle header-profile-user" src="{{ asset('assets/images/users/avatar-1.jpg') }}" alt="Header Avatar">
+                        <span class="header-profile-initials" aria-hidden="true">{{ $staffInitials }}</span>
                         <span class="d-none d-xl-inline-block ms-1">{{ auth('staff')->user()?->name ?? 'Staff Member' }}</span>
                         <i class="mdi mdi-chevron-down d-none d-xl-inline-block"></i>
                     </button>

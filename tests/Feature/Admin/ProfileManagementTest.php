@@ -53,6 +53,8 @@ class ProfileManagementTest extends TestCase
         $response->assertSee($admin->name);
         $response->assertSee($admin->email);
         $response->assertSee('Administrator');
+        $response->assertSee('header-profile-initials', false);
+        $response->assertDontSee('assets/images/users/avatar-1.jpg', false);
         $response->assertViewHas('admin');
     }
 
@@ -107,6 +109,8 @@ class ProfileManagementTest extends TestCase
         $response->assertSee($staff->name);
         $response->assertSee($staff->email);
         $response->assertSee('Cashier');
+        $response->assertSee('header-profile-initials', false);
+        $response->assertDontSee('assets/images/users/avatar-1.jpg', false);
         $response->assertViewHas('staff');
     }
 
