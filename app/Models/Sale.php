@@ -28,6 +28,7 @@ class Sale extends Model
         'paystack_currency',
         'paid_at',
         'inventory_deducted_at',
+        'voided_at',
         'delivery_address',
         'delivery_phone',
     ];
@@ -35,6 +36,7 @@ class Sale extends Model
     protected $casts = [
         'paid_at' => 'datetime',
         'inventory_deducted_at' => 'datetime',
+        'voided_at' => 'datetime',
         'paystack_amount' => 'integer',
     ];
 

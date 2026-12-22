@@ -4,9 +4,12 @@ namespace App\Notifications;
 
 use Illuminate\Notifications\Notification;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Notifications\Concerns\QueuesOutboundMail;
 
-class AdminResetPassword extends Notification
+class AdminResetPassword extends Notification implements ShouldQueue
 {
+    use QueuesOutboundMail;
 
     /**
      * The password reset token.

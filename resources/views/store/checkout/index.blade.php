@@ -77,6 +77,7 @@
 
                     <form method="POST" action="{{ route('store.checkout.initialize') }}" id="checkoutForm">
                         @csrf
+                        <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
 
                         <div class="store-form-field mb-3">
                             <label for="delivery_address" class="form-label font-weight-bold">

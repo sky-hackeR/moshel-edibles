@@ -1140,6 +1140,7 @@
     let currentUnitFilter = null;
     let isSoundMuted = false;
     let lastCompletedSale = null;
+    let saleIdempotencyKey = null;
 
     // Process Sale Endpoint
     const PROCESS_SALE_ENDPOINT = '{{ $processSaleEndpoint ?? url("/admin/processSale") }}';
@@ -1572,6 +1573,7 @@
             payable_amount: payable,
             notes: notes
         };
+        saleIdempotencyKey = saleIdempotencyKey || (window.crypto?.randomUUID?.() || ('pos-' + Date.now() + '-' + Math.random()));
 
         try {
             const response = await fetch(PROCESS_SALE_ENDPOINT, {
@@ -1579,7 +1581,8 @@
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json',
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Idempotency-Key': saleIdempotencyKey
                 },
                 body: JSON.stringify(payload)
             });
@@ -1587,6 +1590,7 @@
             const data = await response.json();
 
             if (data.success) {
+                saleIdempotencyKey = null;
                 playChime('success');
 
                 // Dismiss Checkout Modal

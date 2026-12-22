@@ -4,10 +4,13 @@ namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Notifications\Concerns\QueuesOutboundMail;
 use Illuminate\Support\Facades\URL;
 
-class CustomerVerifyEmail extends Notification
+class CustomerVerifyEmail extends Notification implements ShouldQueue
 {
+    use QueuesOutboundMail;
 
     public function via($notifiable)
     {
