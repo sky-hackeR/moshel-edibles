@@ -38,6 +38,9 @@ use App\Models\SaleItem;
 use App\Models\Customer;
 use App\Models\StoreProduct;
 use App\Models\AuditLog;
+use App\Models\Role;
+use App\Models\Permission;
+use App\Services\Audit\AuditLogger;
 
 use SweetAlert;
 use Alert;
@@ -343,6 +346,8 @@ class AdminController extends Controller
         $validator = Validator::make($request->all(), [
             'name'     => 'required|string|max:255',
             'email'    => 'required|email|max:255|unique:staff,email',
+            'role_ids' => 'nullable|array',
+            'role_ids.*' => 'integer|exists:roles,id',
         ]);
 
         if ($validator->fails()) {
@@ -358,6 +363,19 @@ class AdminController extends Controller
         ]);
 
         if ($staff->save()) {
+            $roleIds = $request->input('role_ids', []);
+            if (empty($roleIds)) {
+                $cashierRoleId = Role::where('slug', 'cashier')->value('id');
+                $roleIds = $cashierRoleId ? [$cashierRoleId] : [];
+            }
+            $staff->roles()->sync($roleIds);
+
+            AuditLogger::log('Access Control', 'Created Staff Account', null, [
+                'staff_id' => $staff->id,
+                'staff_email' => $staff->email,
+                'role_ids' => $roleIds,
+            ], $request);
+
             try {
                 $resetStatus = Password::broker('staff')->sendResetLink(['email' => $staff->email]);
                 if ($resetStatus !== Password::RESET_LINK_SENT) {
@@ -418,11 +436,96 @@ class AdminController extends Controller
     }
 
     public function staffList() {
-        $staffs = Staff::orderBy('name', 'asc')->get();
+        $staffs = Staff::with(['roles.permissions', 'directPermissions'])->orderBy('name', 'asc')->get();
+        $roles = Role::with('permissions')->orderBy('name', 'asc')->get();
+        $permissionsByGroup = Permission::orderBy('group_name', 'asc')
+            ->orderBy('label', 'asc')
+            ->get()
+            ->groupBy('group_name');
 
         return view('admin.erp.users.staffs', [
             'staffs' => $staffs,
+            'roles' => $roles,
+            'permissionsByGroup' => $permissionsByGroup,
         ]);
+    }
+
+    /**
+     * Update the operational roles and one-off permission grants for a staff account.
+     */
+    public function updateStaffAccess(Request $request, Staff $staff) {
+        $validator = Validator::make($request->all(), [
+            'role_ids' => 'nullable|array',
+            'role_ids.*' => 'integer|exists:roles,id',
+            'permission_ids' => 'nullable|array',
+            'permission_ids.*' => 'integer|exists:permissions,id',
+        ]);
+
+        if ($validator->fails()) {
+            alert()->error('Access Not Updated', $validator->messages()->first())->persistent('Close');
+            return redirect()->back();
+        }
+
+        $roleIds = $request->input('role_ids', []);
+        $permissionIds = $this->withSupportingPermissionIds($request->input('permission_ids', []));
+
+        DB::transaction(function () use ($staff, $roleIds, $permissionIds) {
+            $staff->roles()->sync($roleIds);
+            $staff->directPermissions()->sync($permissionIds);
+        });
+
+        $staff->load(['roles', 'directPermissions']);
+        AuditLogger::log('Access Control', 'Updated Staff Access', null, [
+            'staff_id' => $staff->id,
+            'staff_email' => $staff->email,
+            'roles' => $staff->roles->pluck('name')->values()->all(),
+            'direct_permissions' => $staff->directPermissions->pluck('name')->values()->all(),
+        ], $request);
+
+        alert()->success('Access Updated', "{$staff->name}'s operational access has been updated.")->persistent('Close');
+        return redirect()->back();
+    }
+
+    /**
+     * Keep direct exceptions usable on their own. For example, an upload grant
+     * must also be able to open its preview, and a stock-entry grant must be
+     * able to reach the ledger that contains the entry form.
+     */
+    private function withSupportingPermissionIds(array $permissionIds): array
+    {
+        $permissions = Permission::whereIn('id', $permissionIds)->get(['id', 'name']);
+        $selectedNames = $permissions->pluck('name')->all();
+        $supportingNames = [];
+
+        foreach ($selectedNames as $name) {
+            if (str_starts_with($name, 'bulk.') && (str_ends_with($name, '.upload') || str_ends_with($name, '.commit'))) {
+                $supportingNames[] = preg_replace('/\.(upload|commit)$/', '.preview', $name);
+            }
+        }
+
+        $dependencies = [
+            'sales.create' => 'pos.access',
+            'production.create' => 'production.view',
+            'stock-in.create' => 'stock-in.view',
+            'opening-stock.create' => 'opening-stock.view',
+        ];
+
+        foreach ($dependencies as $permission => $supportingPermission) {
+            if (in_array($permission, $selectedNames, true)) {
+                $supportingNames[] = $supportingPermission;
+            }
+        }
+
+        if (empty($supportingNames)) {
+            return array_values(array_unique(array_map('intval', $permissionIds)));
+        }
+
+        return collect($permissionIds)
+            ->merge(Permission::whereIn('name', $supportingNames)->pluck('id'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
 

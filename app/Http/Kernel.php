@@ -60,6 +60,8 @@ class Kernel extends HttpKernel
         'staff.guest' => \App\Http\Middleware\RedirectIfStaff::class,
         'admin' => \App\Http\Middleware\RedirectIfNotAdmin::class,
         'admin.guest' => \App\Http\Middleware\RedirectIfAdmin::class,
+        'staff.permission' => \App\Http\Middleware\EnsureStaffHasPermission::class,
+        'admin.or.staff.permission' => \App\Http\Middleware\EnsureAdminOrStaffHasPermission::class,
         'auth' => \App\Http\Middleware\Authenticate::class,
         'auth.basic' => \Illuminate\Auth\Middleware\AuthenticateWithBasicAuth::class,
         'cache.headers' => \Illuminate\Http\Middleware\SetCacheHeaders::class,

@@ -23,6 +23,8 @@ class OpeningStockController extends Controller
      */
     public function openingStock()
     {
+        $staff = request()->user('staff');
+        $isAdmin = request()->user('admin') !== null;
         $products = Product::where('is_active', true)
             ->orderBy('name', 'asc')
             ->get();
@@ -35,7 +37,8 @@ class OpeningStockController extends Controller
         $openingStocks = OpeningStock::with([
                 'product',
                 'ingredient.baseUnit',
-                'admin'
+                'admin',
+                'staff',
             ])
             ->latest('created_at')
             ->latest('id')
@@ -45,6 +48,9 @@ class OpeningStockController extends Controller
             'products'      => $products,
             'ingredients'   => $ingredients,
             'openingStocks' => $openingStocks,
+            'canCreateOpeningStock' => $isAdmin || ($staff && $staff->hasPermission('opening-stock.create')),
+            'canBulkOpeningStockDownload' => $isAdmin || ($staff && $staff->hasPermission('bulk.opening-stock.download')),
+            'canBulkOpeningStockUpload' => $isAdmin || ($staff && $staff->hasPermission('bulk.opening-stock.upload') && $staff->hasPermission('bulk.opening-stock.preview')),
         ]);
     }
 
@@ -88,6 +94,7 @@ class OpeningStockController extends Controller
                 'quantity'   => $openingQuantity,
                 'reason'     => $request->reason,
                 'admin_id'   => Auth::guard('admin')->id(),
+                'staff_id'   => Auth::guard('staff')->id(),
             ]);
 
 
@@ -246,6 +253,7 @@ class OpeningStockController extends Controller
                 'average_cost'  => $openingCost,
                 'reason'        => $request->reason,
                 'admin_id'      => Auth::guard('admin')->id(),
+                'staff_id'      => Auth::guard('staff')->id(),
             ]);
 
 

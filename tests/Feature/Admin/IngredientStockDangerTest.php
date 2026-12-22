@@ -19,7 +19,7 @@ class IngredientStockDangerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createAdmin(string $email = 'admin@example.test', string $name = 'Super Admin'): Admin
+    private function createAdmin(string $email = 'admin@example.test', string $name = 'Primary Admin'): Admin
     {
         return Admin::create([
             'name' => $name,
@@ -124,7 +124,7 @@ class IngredientStockDangerTest extends TestCase
         $this->assertEquals(0, $ingredient->inventory->fresh()->quantity);
 
         // 2. Verify admin notification was sent
-        Mail::assertSent(IngredientStockCleared::class, function ($mail) use ($ingredient, $admin) {
+        Mail::assertQueued(IngredientStockCleared::class, function ($mail) use ($ingredient, $admin) {
             return $mail->ingredientName === $ingredient->name
                 && $mail->previousStock == 80.0
                 && $mail->newStock === 0
@@ -188,7 +188,7 @@ class IngredientStockDangerTest extends TestCase
             'confirm_deplete' => '1',
         ]);
 
-        Mail::assertSent(IngredientStockCleared::class, function ($mail) {
+        Mail::assertQueued(IngredientStockCleared::class, function ($mail) {
             return $mail->hasTo('admin1@moshedibles.com')
                 && $mail->hasBcc('admin2@moshedibles.com');
         });
@@ -233,7 +233,7 @@ class IngredientStockDangerTest extends TestCase
         $this->assertEquals(0, $ing1->inventory->fresh()->quantity);
         $this->assertEquals(0, $ing2->inventory->fresh()->quantity);
 
-        Mail::assertSent(IngredientStockCleared::class, function ($mail) {
+        Mail::assertQueued(IngredientStockCleared::class, function ($mail) {
             return $mail->isBulk === true
                 && $mail->affectedIngredientsCount === 2
                 && $mail->totalUnitsCleared == 30.0

@@ -24,15 +24,21 @@
                 </p>
             </div>
             <div class="page-title-right d-flex align-items-center flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkCustomersModal">
-                    <i class="bx bxs-file-export me-1 align-middle"></i> Excel Bulk Workbook
-                </button>
-                <a href="{{ url('/admin/salesHistory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm font-size-12">
-                    <i class="bx bx-receipt me-1 align-middle"></i> Sales &amp; Order History
-                </a>
-                <a href="{{ url('/admin/pos') }}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold">
-                    <i class="bx bx-calculator me-1 align-middle"></i> POS Terminal
-                </a>
+                @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['bulk.customers.download', 'bulk.customers.upload']))
+                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkCustomersModal">
+                        <i class="bx bxs-file-export me-1 align-middle"></i> Excel Bulk Workbook
+                    </button>
+                @endif
+                @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['sales.view.own', 'sales.view.team', 'sales.view.all']))
+                    <a href="{{ auth('staff')->check() ? url('/staff/salesHistory') : url('/admin/salesHistory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm font-size-12">
+                        <i class="bx bx-receipt me-1 align-middle"></i> Sales &amp; Order History
+                    </a>
+                @endif
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('pos.access'))
+                    <a href="{{ auth('staff')->check() ? url('/staff/pos') : url('/admin/pos') }}" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold">
+                        <i class="bx bx-calculator me-1 align-middle"></i> POS Terminal
+                    </a>
+                @endif
                 <ol class="breadcrumb m-0 ms-2 d-none d-md-flex">
                     <li class="breadcrumb-item active">Customers</li>
                 </ol>
@@ -282,6 +288,8 @@
     'accent' => '#0284C7',
     'downloadRoute' => route('admin.excel.customers.download'),
     'uploadRoute' => route('admin.excel.customers.upload'),
+    'canDownload' => auth('admin')->check() || auth('staff')->user()?->hasPermission('bulk.customers.download'),
+    'canUpload' => auth('admin')->check() || (auth('staff')->user()?->hasPermission('bulk.customers.upload') && auth('staff')->user()?->hasPermission('bulk.customers.preview')),
     'sheetsDesc' => [
         'Instructions & Rules' => 'Contact field requirements, status options, and account rules.',
         'Customer Snapshot' => 'Read-only list of registered customer accounts and status.',

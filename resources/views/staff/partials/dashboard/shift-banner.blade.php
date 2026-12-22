@@ -21,7 +21,7 @@
                                 <span class="staff-pulse-dot bg-success"></span> Active Shift
                             </span>
                             <span class="badge bg-light text-muted border rounded-pill px-2.5 py-1 font-size-11">
-                                Cashier &amp; Bakery Staff
+                                Assigned Operational Access
                             </span>
                         </div>
 
@@ -31,7 +31,7 @@
                             <span><i class="bx bx-user me-1 text-muted"></i> {{ $fullName }}</span>
                             <span class="opacity-50">•</span>
                             <span class="text-success fw-medium">
-                                <i class="bx bx-check-shield me-0.5"></i> POS &amp; Kitchen Operational
+                                <i class="bx bx-check-shield me-0.5"></i> Role-Based Access Active
                             </span>
                         </div>
                     </div>
@@ -41,18 +41,22 @@
             {{-- PRIMARY LAUNCHERS --}}
             <div class="col-lg-5 text-lg-end">
                 <div class="d-flex align-items-center justify-content-lg-end gap-2 flex-wrap">
+                    @if($canCreateProduction)
                     <a href="{{ url('staff/production') }}"
                        class="btn btn-outline-success px-3.5 py-2 rounded-pill shadow-xs fw-semibold d-inline-flex align-items-center gap-2 font-size-13">
                         <i class="bx bx-plus-circle font-size-16"></i>
                         <span>Record Batch</span>
                     </a>
+                    @endif
 
+                    @if($canUsePos)
                     <a href="{{ url('staff/pos') }}"
                        class="btn btn-primary px-4 py-2 rounded-pill shadow-sm fw-semibold d-inline-flex align-items-center gap-2 font-size-13"
                        style="background: linear-gradient(135deg, #059669 0%, #10b981 100%); border: none;">
                         <i class="bx bx-shopping-bag font-size-16"></i>
                         <span>Open POS Terminal</span>
                     </a>
+                    @endif
                 </div>
             </div>
         </div>

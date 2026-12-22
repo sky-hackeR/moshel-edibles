@@ -1,5 +1,5 @@
-{{-- LEFT COLUMN: MY LIVE SHIFT ACTIVITY (col-xl-8) --}}
-<div class="col-xl-8">
+{{-- LEFT COLUMN: MY LIVE SHIFT ACTIVITY --}}
+<div class="{{ $dashboardOperationsColumn ?? 'col-xl-8' }}">
     <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden"
          style="border: 1px solid rgba(226, 232, 240, 0.9) !important;">
         
@@ -17,6 +17,7 @@
 
             {{-- NAV PILL TABS --}}
             <ul class="nav nav-pills staff-activity-pills" role="tablist">
+                @if($canViewSales)
                 <li class="nav-item">
                     <a class="nav-link active font-size-12 py-1.5 px-3 rounded-pill"
                        data-bs-toggle="tab"
@@ -25,14 +26,17 @@
                         <i class="bx bx-shopping-bag me-1"></i> My Sales ({{ $mySalesCount }})
                     </a>
                 </li>
+                @endif
+                @if($canViewProduction)
                 <li class="nav-item">
-                    <a class="nav-link font-size-12 py-1.5 px-3 rounded-pill"
+                    <a class="nav-link {{ !$canViewSales ? 'active' : '' }} font-size-12 py-1.5 px-3 rounded-pill"
                        data-bs-toggle="tab"
                        href="#myProductionTab"
                        role="tab">
                         <i class="bx bx-dish me-1"></i> My Batches ({{ $myProductionCount }})
                     </a>
                 </li>
+                @endif
             </ul>
         </div>
 
@@ -40,7 +44,8 @@
         <div class="card-body p-0">
             <div class="tab-content">
                 {{-- TAB 1: MY SALES TODAY --}}
-                <div class="tab-pane fade show active" id="mySalesTab" role="tabpanel">
+                @if($canViewSales)
+                <div class="tab-pane fade show {{ $canViewSales ? 'active' : '' }}" id="mySalesTab" role="tabpanel">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0 staff-table">
                             <thead class="table-light font-size-11 text-uppercase text-muted">
@@ -114,9 +119,11 @@
                                             <p class="font-size-12 text-muted mb-3" style="max-width: 320px;">
                                                 Launch the POS terminal to start ringing up walk-in customers and collecting payments.
                                             </p>
-                                            <a href="{{ url('staff/pos') }}" class="btn btn-primary btn-sm rounded-pill px-3 py-1.5 font-size-12">
-                                                <i class="bx bx-shopping-bag me-1"></i> Open POS Terminal
-                                            </a>
+                                            @if($canUsePos)
+                                                <a href="{{ url('staff/pos') }}" class="btn btn-primary btn-sm rounded-pill px-3 py-1.5 font-size-12">
+                                                    <i class="bx bx-shopping-bag me-1"></i> Open POS Terminal
+                                                </a>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
@@ -125,9 +132,11 @@
                         </table>
                     </div>
                 </div>
+                @endif
 
                 {{-- TAB 2: MY RECENT PRODUCTION --}}
-                <div class="tab-pane fade" id="myProductionTab" role="tabpanel">
+                @if($canViewProduction)
+                <div class="tab-pane fade {{ !$canViewSales ? 'show active' : '' }}" id="myProductionTab" role="tabpanel">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0 staff-table">
                             <thead class="table-light font-size-11 text-uppercase text-muted">
@@ -178,9 +187,11 @@
                                             <p class="font-size-12 text-muted mb-3" style="max-width: 320px;">
                                                 When you complete a bake, record the batch so inventory deducts ingredients automatically.
                                             </p>
-                                            <a href="{{ url('staff/production') }}" class="btn btn-success btn-sm rounded-pill px-3 py-1.5 font-size-12">
-                                                <i class="bx bx-plus me-1"></i> Record Batch Now
-                                            </a>
+                                            @if($canCreateProduction)
+                                                <a href="{{ url('staff/production') }}" class="btn btn-success btn-sm rounded-pill px-3 py-1.5 font-size-12">
+                                                    <i class="bx bx-plus me-1"></i> Record Batch Now
+                                                </a>
+                                            @endif
                                         </div>
                                     </td>
                                 </tr>
@@ -189,6 +200,7 @@
                         </table>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
 
@@ -197,9 +209,15 @@
             <span>
                 <i class="bx bx-info-circle text-primary me-1"></i> Showing activity recorded during today's shift.
             </span>
-            <a href="{{ url('staff/salesHistory') }}" class="fw-medium text-primary text-decoration-none font-size-12">
-                View Complete Sales History <i class="bx bx-right-arrow-alt"></i>
-            </a>
+            @if($canViewSales)
+                <a href="{{ url('staff/salesHistory') }}" class="fw-medium text-primary text-decoration-none font-size-12">
+                    View Complete Sales History <i class="bx bx-right-arrow-alt"></i>
+                </a>
+            @elseif($canViewProduction)
+                <a href="{{ url('staff/productionHistory') }}" class="fw-medium text-primary text-decoration-none font-size-12">
+                    View Complete Production History <i class="bx bx-right-arrow-alt"></i>
+                </a>
+            @endif
         </div>
     </div>
 </div>

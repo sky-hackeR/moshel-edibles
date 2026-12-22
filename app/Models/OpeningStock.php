@@ -19,6 +19,7 @@ class OpeningStock extends Model
         'average_cost',
         'reason',
         'admin_id',
+        'staff_id',
     ];
 
     protected $casts = [
@@ -39,5 +40,10 @@ class OpeningStock extends Model
     public function admin()
     {
         return $this->belongsTo(Admin::class);
+    }
+
+    public function staff()
+    {
+        return $this->belongsTo(Staff::class);
     }
 }

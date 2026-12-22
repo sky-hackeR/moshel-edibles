@@ -81,23 +81,41 @@ class POSController extends Controller
     }
 
     public function salesHistory() {
-        // Staff sees their personal sales history
-        $sales = Sale::where('user_id', Auth::guard('staff')->id())
-                    ->where('user_type', 'staff')
-                    ->with(['items.product'])
-                    ->latest('created_at')
-                    ->latest('id')
-                    ->get();
-        return view('staff.sales.history', ['sales' => $sales]);
+        $staff = Auth::guard('staff')->user();
+        $sales = Sale::with(['items.product']);
+
+        if ($staff->hasPermission('sales.view.all')) {
+            // Operations and finance roles with this grant can reconcile every channel.
+        } elseif ($staff->hasPermission('sales.view.team')) {
+            $sales->where('user_type', 'staff');
+        } else {
+            $sales->where('user_id', $staff->id)->where('user_type', 'staff');
+        }
+
+        return view('staff.sales.history', [
+            'sales' => $sales->latest('created_at')->latest('id')->get(),
+            'canRequestVoid' => $staff->hasPermission('sales.void.request'),
+            'canOpenPos' => $staff->hasPermission('pos.access'),
+        ]);
     }
 
     public function getSaleDetails(string $reference) {
         try {
+            $staff = Auth::guard('staff')->user();
             $sale = Sale::with(['items.product', 'staff', 'admin'])
                 ->where('reference_no', $reference)
                 ->first();
         
             if (!$sale) return response()->json(['success' => false, 'message' => 'Not found'], 404);
+
+            $canViewSale = $staff->hasPermission('sales.receipt.all')
+                || ($staff->hasPermission('sales.receipt.own')
+                    && $sale->user_type === 'staff'
+                    && (int) $sale->user_id === (int) $staff->id);
+
+            if (!$canViewSale) {
+                return response()->json(['success' => false, 'message' => 'You are not allowed to view this receipt.'], 403);
+            }
 
             return response()->json([
                 'success' => true,

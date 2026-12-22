@@ -20,11 +20,14 @@ class StaffDashboardTest extends TestCase
 
     private function createStaff(): Staff
     {
-        return Staff::create([
+        $staff = Staff::create([
             'name' => 'Jane Cashier',
             'email' => 'jane-' . uniqid() . '@example.test',
             'password' => Hash::make('password123'),
         ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'shift-supervisor')->value('id'));
+
+        return $staff;
     }
 
     public function test_guest_cannot_access_staff_dashboard()
@@ -93,5 +96,29 @@ class StaffDashboardTest extends TestCase
         $response->assertSee('Sourdough Loaf');
         $response->assertSee('My Shift Operations Log');
         $response->assertSee('MOS-STAFFTEST01');
+        $response->assertSee('lazy-datatables.init.js', false);
+        $response->assertDontSee('pdfmake/build/pdfmake.min.js', false);
+    }
+
+    public function test_dashboard_cards_reflow_to_the_staff_members_assigned_work()
+    {
+        $staff = Staff::create([
+            'name' => 'Cashier Only',
+            'email' => 'cashier-only-' . uniqid() . '@example.test',
+            'password' => Hash::make('password123'),
+        ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'cashier')->value('id'));
+
+        $response = $this->actingAs($staff, 'staff')->get('/staff/home');
+
+        $response->assertOk();
+        $response->assertSee('staff-adaptive-card-grid mb-4" data-item-count="1"', false);
+        $response->assertSee('staff-adaptive-card-grid mb-4" data-item-count="2"', false);
+        $response->assertSee('POS Terminal');
+        $response->assertSee('Sales Receipts');
+        $response->assertSee('My Sales Trend');
+        $response->assertSee('staff-sales-trend-chart', false);
+        $response->assertDontSee('Raw Inventory');
+        $response->assertDontSee('Record Production');
     }
 }

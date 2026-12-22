@@ -62,7 +62,11 @@
                 <i class="bx bx-x me-1"></i> Discard Upload
             </button>
 
-            @if($blockingErrorCount > 0)
+            @if(!$canCommit)
+                <button type="button" class="btn btn-light border rounded-pill px-4 font-size-12 fw-bold" disabled title="An assigned manager must commit this workbook">
+                    <i class="bx bx-shield-quarter me-1"></i> Review Only
+                </button>
+            @elseif($blockingErrorCount > 0)
                 <button type="button" class="btn btn-danger rounded-pill px-4 font-size-12 fw-bold" disabled title="Resolve all blocking errors before applying">
                     <i class="bx bx-lock-alt me-1"></i> Apply Blocked ({{ $blockingErrorCount }} Error{{ $blockingErrorCount > 1 ? 's' : '' }})
                 </button>

@@ -64,7 +64,7 @@
 
                     <div class="d-flex justify-content-between py-1.5 border-bottom">
                         <span class="text-muted font-size-12">Authorized Officer</span>
-                        <span class="text-dark font-size-12 fw-medium"><i class="bx bx-user me-1 text-primary"></i>{{ optional($openingStock->admin)->name ?? 'System Officer' }}</span>
+                        <span class="text-dark font-size-12 fw-medium"><i class="bx bx-user me-1 text-primary"></i>{{ optional($openingStock->admin)->name ?? optional($openingStock->staff)->name ?? 'System Officer' }}</span>
                     </div>
 
                     <div class="d-flex justify-content-between py-1.5">

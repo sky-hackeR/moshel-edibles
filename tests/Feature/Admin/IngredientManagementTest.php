@@ -114,7 +114,7 @@ class IngredientManagementTest extends TestCase
             'quantity' => 0,
         ]);
 
-        Mail::assertSent(IngredientCreated::class);
+        Mail::assertQueued(IngredientCreated::class);
     }
 
     public function test_admin_can_update_existing_ingredient()
@@ -176,7 +176,7 @@ class IngredientManagementTest extends TestCase
             'id' => $ingredient->id,
         ]);
 
-        Mail::assertSent(DeletionAttempt::class);
+        Mail::assertQueued(DeletionAttempt::class);
     }
 
     public function test_admin_can_delete_unused_ingredient_without_inventory_or_recipes()

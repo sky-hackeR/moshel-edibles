@@ -42,85 +42,139 @@ class StaffController extends Controller
     //
     public function index(){
         $today = Carbon::today();
-        $staffId = Auth::guard('staff')->id();
+        $staff = Auth::guard('staff')->user();
+        $staffId = $staff->id;
+        $canUsePos = $staff->hasPermission('pos.access');
+        $canViewSales = $staff->hasAnyPermission(['sales.view.own', 'sales.view.team', 'sales.view.all']);
+        $canViewStoreSales = $staff->hasAnyPermission(['sales.view.team', 'sales.view.all']);
+        $canViewProduction = $staff->hasAnyPermission(['production.history.own', 'production.history.team', 'production.history.all']);
+        $canCreateProduction = $staff->hasPermission('production.create');
+        $canViewStoreProduction = $staff->hasAnyPermission(['production.history.team', 'production.history.all']);
+        $canViewInventory = $staff->hasAnyPermission(['inventory.availability.view', 'inventory.view']);
 
-        $myProductionCount = Production::where('staff_id', $staffId)
+        $myProductionCount = $canViewProduction ? Production::where('staff_id', $staffId)
             ->whereDate('produced_at', $today)
-            ->count();
+            ->count() : 0;
 
-        $mySalesCount = Sale::where('user_id', $staffId)
+        $mySalesCount = $canViewSales ? Sale::where('user_id', $staffId)
             ->where('user_type', 'staff')
             ->whereDate('created_at', $today)
-            ->count();
+            ->count() : 0;
 
-        $mySalesTotal = Sale::where('user_id', $staffId)
+        $mySalesTotal = $canViewSales ? Sale::where('user_id', $staffId)
             ->where('user_type', 'staff')
             ->whereDate('created_at', $today)
-            ->sum('payable_amount');
+            ->sum('payable_amount') : 0;
 
-        $overallProductionCount = Production::whereDate('produced_at', $today)->count();
-        $overallSalesCount = Sale::whereDate('created_at', $today)->count();
-        $overallSalesTotal = Sale::whereDate('created_at', $today)->sum('payable_amount');
+        $salesTrendDays = collect(range(6, 0))->map(function ($daysAgo) use ($today) {
+            return $today->copy()->subDays($daysAgo);
+        });
+        $mySalesTrendLabels = $salesTrendDays->map(function ($date) use ($today) {
+            return $date->isSameDay($today) ? 'Today' : $date->format('D');
+        })->values();
+        $mySalesTrendValues = collect(array_fill(0, $salesTrendDays->count(), 0));
 
-        $lowStockCount = Inventory::with(['ingredient.baseUnit'])
+        if ($canViewSales) {
+            $salesByDate = Sale::where('user_id', $staffId)
+                ->where('user_type', 'staff')
+                ->whereBetween('created_at', [
+                    $salesTrendDays->first()->copy()->startOfDay(),
+                    $today->copy()->endOfDay(),
+                ])
+                ->get(['created_at', 'payable_amount'])
+                ->groupBy(function ($sale) {
+                    return $sale->created_at->toDateString();
+                })
+                ->map(function ($sales) {
+                    return (float) $sales->sum('payable_amount');
+                });
+
+            $mySalesTrendValues = $salesTrendDays->map(function ($date) use ($salesByDate) {
+                return $salesByDate->get($date->toDateString(), 0);
+            })->values();
+        }
+
+        $overallProductionCount = 0;
+        if ($canViewStoreProduction) {
+            $productionQuery = Production::whereDate('produced_at', $today);
+            if (!$staff->hasPermission('production.history.all')) {
+                $productionQuery->whereNotNull('staff_id');
+            }
+            $overallProductionCount = $productionQuery->count();
+        }
+
+        $overallSalesCount = 0;
+        $overallSalesTotal = 0;
+        if ($canViewStoreSales) {
+            $salesQuery = Sale::whereDate('created_at', $today);
+            if (!$staff->hasPermission('sales.view.all')) {
+                $salesQuery->where('user_type', 'staff');
+            }
+            $overallSalesCount = $salesQuery->count();
+            $overallSalesTotal = $salesQuery->sum('payable_amount');
+        }
+
+        $lowStockCount = $canViewInventory ? Inventory::with(['ingredient.baseUnit'])
             ->get()
             ->filter(function($inventory) {
                 $ingredient = $inventory->ingredient;
                 if (!$ingredient) return false;
 
                 return $inventory->quantity <= $ingredient->effective_reorder_level;
-            })->count();
+            })->count() : 0;
 
-        $recentProductions = Production::with('product')
+        $recentProductions = $canViewProduction ? Production::with('product')
             ->where('staff_id', $staffId)
             ->whereDate('produced_at', $today)
             ->latest()
             ->take(5)
-            ->get();
+            ->get() : collect();
 
-        $myUnitsProducedToday = (float) Production::where('staff_id', $staffId)
+        $myUnitsProducedToday = $canViewProduction ? (float) Production::where('staff_id', $staffId)
             ->whereDate('produced_at', $today)
-            ->sum('quantity');
+            ->sum('quantity') : 0;
 
-        $myRecentSales = Sale::where('user_id', $staffId)
+        $myRecentSales = $canViewSales ? Sale::where('user_id', $staffId)
             ->where('user_type', 'staff')
             ->whereDate('created_at', $today)
             ->with(['items.product'])
             ->latest()
             ->take(6)
-            ->get();
+            ->get() : collect();
 
-        $myPaymentBreakdown = Sale::where('user_id', $staffId)
+        $myPaymentBreakdown = $canViewSales ? Sale::where('user_id', $staffId)
             ->where('user_type', 'staff')
             ->whereDate('created_at', $today)
             ->select('payment_method', DB::raw('SUM(payable_amount) as total'), DB::raw('count(*) as count'))
             ->groupBy('payment_method')
-            ->get();
+            ->get() : collect();
 
-        $lowStockIngredients = Inventory::with(['ingredient.baseUnit'])
+        $lowStockIngredients = $canViewInventory ? Inventory::with(['ingredient.baseUnit'])
             ->get()
             ->filter(function($inventory) {
                 $ingredient = $inventory->ingredient;
                 return $ingredient && $inventory->quantity <= $ingredient->effective_reorder_level;
             })
             ->take(4)
-            ->values();
+            ->values() : collect();
 
-        $availableProducts = Product::where('is_active', true)
+        $availableProducts = $canUsePos ? Product::where('is_active', true)
             ->where('stock_on_hand', '>', 0)
             ->orderBy('stock_on_hand', 'desc')
             ->take(5)
-            ->get();
+            ->get() : collect();
 
-        $outOfStockProductsCount = Product::where('is_active', true)
+        $outOfStockProductsCount = $canUsePos ? Product::where('is_active', true)
             ->where('stock_on_hand', '<=', 0)
-            ->count();
+            ->count() : 0;
 
         return view('staff.dashboard.index', [
             'myProductionCount'       => $myProductionCount,
             'myUnitsProducedToday'    => $myUnitsProducedToday,
             'mySalesCount'            => $mySalesCount,
             'mySalesTotal'            => $mySalesTotal,
+            'mySalesTrendLabels'      => $mySalesTrendLabels,
+            'mySalesTrendValues'      => $mySalesTrendValues,
             'overallProductionCount'  => $overallProductionCount,
             'overallSalesCount'       => $overallSalesCount,
             'overallSalesTotal'       => $overallSalesTotal,
@@ -131,6 +185,13 @@ class StaffController extends Controller
             'lowStockIngredients'     => $lowStockIngredients,
             'availableProducts'       => $availableProducts,
             'outOfStockProductsCount' => $outOfStockProductsCount,
+            'canUsePos'               => $canUsePos,
+            'canViewSales'            => $canViewSales,
+            'canViewStoreSales'       => $canViewStoreSales,
+            'canViewProduction'       => $canViewProduction,
+            'canCreateProduction'     => $canCreateProduction,
+            'canViewStoreProduction'  => $canViewStoreProduction,
+            'canViewInventory'        => $canViewInventory,
         ]);
     }
     

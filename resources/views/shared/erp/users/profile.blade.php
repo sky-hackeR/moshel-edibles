@@ -28,7 +28,7 @@
 
     $subRoleBadgeClass = $isAdmin ? 'bg-primary-subtle text-primary' : 'bg-success-subtle text-success';
     $subRoleBadgeIcon = $isAdmin ? 'bx bx-key' : 'bx bx-store';
-    $subRoleBadgeText = $isAdmin ? 'Super Admin' : 'Floor Operations';
+    $subRoleBadgeText = $isAdmin ? 'Administrator' : 'Floor Operations';
 
     $standingLabel = $isAdmin ? 'Security Standing' : 'Station Access';
     $standingBadge = $isAdmin ? 'Secured' : 'Active';

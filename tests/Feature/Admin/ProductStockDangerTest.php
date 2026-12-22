@@ -17,7 +17,7 @@ class ProductStockDangerTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createAdmin(string $email = 'admin@example.test', string $name = 'Super Admin'): Admin
+    private function createAdmin(string $email = 'admin@example.test', string $name = 'Primary Admin'): Admin
     {
         return Admin::create([
             'name' => $name,
@@ -96,7 +96,7 @@ class ProductStockDangerTest extends TestCase
         $this->assertEquals(0, $product->fresh()->stock_on_hand);
 
         // Verify admin notification was sent
-        Mail::assertSent(StockCleared::class, function ($mail) use ($product, $admin) {
+        Mail::assertQueued(StockCleared::class, function ($mail) use ($product, $admin) {
             return $mail->productName === $product->name
                 && (float)$mail->previousStock === 15.0
                 && $mail->newStock === 0
@@ -128,7 +128,7 @@ class ProductStockDangerTest extends TestCase
         $response->assertSessionHasNoErrors();
         $this->assertEquals(0, $product->fresh()->stock_on_hand);
 
-        Mail::assertSent(StockCleared::class, function ($mail) {
+        Mail::assertQueued(StockCleared::class, function ($mail) {
             return $mail->accountingType === 'write_off';
         });
     }
@@ -151,7 +151,7 @@ class ProductStockDangerTest extends TestCase
         $response->assertSessionHasNoErrors();
 
         // Check both admins were notified
-        Mail::assertSent(StockCleared::class, function ($mail) use ($admin1, $admin2) {
+        Mail::assertQueued(StockCleared::class, function ($mail) use ($admin1, $admin2) {
             return ($mail->hasTo($admin1->email) || $mail->hasBcc($admin1->email))
                 && ($mail->hasTo($admin2->email) || $mail->hasBcc($admin2->email));
         });
@@ -197,7 +197,7 @@ class ProductStockDangerTest extends TestCase
         $this->assertEquals(0, $product2->fresh()->stock_on_hand);
 
         // Verify bulk notification sent
-        Mail::assertSent(StockCleared::class, function ($mail) {
+        Mail::assertQueued(StockCleared::class, function ($mail) {
             return $mail->isBulk === true
                 && (float)$mail->totalUnitsCleared === 50.0
                 && $mail->affectedProductsCount === 2;

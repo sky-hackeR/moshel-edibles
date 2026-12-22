@@ -14,6 +14,8 @@
     $modalAccent = $accent ?? '#059669';
     $modalIcon   = $icon ?? 'bx-spreadsheet';
     $modalSub    = $subtitle ?? 'Guided Multi-Sheet Workbook & Bulk Manager';
+    $canDownload = $canDownload ?? true;
+    $canUpload   = $canUpload ?? true;
 @endphp
 
 <div class="modal fade excel-bulk-modal" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true" style="--bulk-accent: {{ $modalAccent }};">
@@ -47,9 +49,13 @@
                                 Includes your current records, clear instructions, and built-in dropdown validations.
                             </p>
                         </div>
-                        <a href="{{ $downloadRoute }}" class="btn btn-success rounded-pill px-4 py-2 font-size-13 fw-semibold shadow-sm" style="background-color: {{ $modalAccent }}; border-color: {{ $modalAccent }};">
-                            <i class="bx bx-download me-1 font-size-16"></i> Download Workbook
-                        </a>
+                        @if($canDownload)
+                            <a href="{{ $downloadRoute }}" class="btn btn-success rounded-pill px-4 py-2 font-size-13 fw-semibold shadow-sm" style="background-color: {{ $modalAccent }}; border-color: {{ $modalAccent }};">
+                                <i class="bx bx-download me-1 font-size-16"></i> Download Workbook
+                            </a>
+                        @else
+                            <span class="badge bg-light text-muted border">Download not assigned</span>
+                        @endif
                     </div>
                 </div>
 
@@ -78,6 +84,7 @@
                 @endif
 
                 {{-- STEP 2: DROPZONE UPLOAD --}}
+                @if($canUpload)
                 <div class="border-top pt-3">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                         <div>
@@ -135,6 +142,11 @@
                         </div>
                     </form>
                 </div>
+                @else
+                    <div class="border-top pt-3 text-muted font-size-12">
+                        <i class="bx bx-lock-alt me-1"></i> Upload and preview access is not assigned to this account.
+                    </div>
+                @endif
             </div>
         </div>
     </div>

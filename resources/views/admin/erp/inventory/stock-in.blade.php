@@ -44,18 +44,24 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkStockInModal">
-                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
-                </button>
+                @if($canBulkStockInDownload || $canBulkStockInUpload)
+                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkStockInModal">
+                        <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                    </button>
+                @endif
+                @if($canCreateStockIn)
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addStock">
                     <i class="bx bx-plus me-1 font-size-14"></i> Record New Purchase
                 </button>
+                @endif
                 <a href="{{ route('inventory') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
                     <i class="bx bx-cube me-1"></i> View Inventory
                 </a>
-                <a href="{{ route('openingStock') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-archive-in me-1"></i> Opening Stock
-                </a>
+                @if($canViewOpeningStock)
+                    <a href="{{ route('openingStock') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-archive-in me-1"></i> Opening Stock
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -229,7 +235,7 @@
                             {{-- RECORDED BY --}}
                             <td data-order="{{ $stock->created_at->timestamp }}">
                                 <div class="text-dark font-size-12 fw-medium">
-                                    <i class="mdi mdi-account-circle-outline me-1 text-primary"></i>{{ $stock->admin->name ?? 'System Admin' }}
+                                    <i class="mdi mdi-account-circle-outline me-1 text-primary"></i>{{ $stock->admin->name ?? $stock->staff->name ?? 'System Admin' }}
                                 </div>
                                 <small class="text-muted font-size-11" title="{{ $stock->created_at->format('M d, Y h:i A') }}">
                                     {{ $stock->created_at->diffForHumans() }}
@@ -268,12 +274,16 @@
 {{-- =====================================================
      CREATE NEW STOCK PURCHASE MODAL
      ===================================================== --}}
+@if($canCreateStockIn)
 @include('admin.erp.partials.modals.stock-in.record-stock-in-modal')
+@endif
 
 {{-- =====================================================
      DYNAMIC ROW ADDITION & COST CALCULATION JAVASCRIPT
      ===================================================== --}}
+@if($canCreateStockIn)
 @include('admin.erp.partials.scripts.stock-in-scripts')
+@endif
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkStockInModal',
@@ -283,6 +293,8 @@
     'accent' => '#0D9488',
     'downloadRoute' => route('admin.excel.stockIn.download'),
     'uploadRoute' => route('admin.excel.stockIn.upload'),
+    'canDownload' => $canBulkStockInDownload,
+    'canUpload' => $canBulkStockInUpload,
     'sheetsDesc' => [
         'Instructions & Rules' => 'Supplier invoice rules, date formats, and average-costing guide.',
         'Ingredients Reference' => 'Master list of active raw materials and current stock.',

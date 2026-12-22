@@ -28,11 +28,14 @@ class ProductionFeasibilityTest extends TestCase
 
     private function createStaff(): Staff
     {
-        return Staff::create([
+        $staff = Staff::create([
             'name' => 'Baker Staff',
             'email' => 'baker-' . uniqid() . '@example.test',
             'password' => bcrypt('secret123'),
         ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'production-operator')->value('id'));
+
+        return $staff;
     }
 
     public function test_admin_can_view_production_page_with_matrix()

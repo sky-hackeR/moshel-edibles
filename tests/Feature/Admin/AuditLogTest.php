@@ -46,7 +46,7 @@ class AuditLogTest extends TestCase
 
     public function test_admin_can_view_audit_log_dashboard()
     {
-        $admin = $this->createAdmin('admin_test@moshedibles.com', 'Super Admin');
+        $admin = $this->createAdmin('admin_test@moshedibles.com', 'Primary Admin');
 
         $session = AuditSession::create([
             'session_id' => 'test_session_admin_123',

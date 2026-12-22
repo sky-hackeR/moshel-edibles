@@ -17,7 +17,7 @@ class StoreManagementTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createAdmin(string $email = 'admin@example.test', string $name = 'Super Admin'): Admin
+    private function createAdmin(string $email = 'admin@example.test', string $name = 'Primary Admin'): Admin
     {
         return Admin::create([
             'name' => $name,

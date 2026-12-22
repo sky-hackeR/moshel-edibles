@@ -1,7 +1,8 @@
-{{-- RIGHT COLUMN: COUNTER READINESS & SHIFT INSIGHTS (col-xl-4) --}}
-<div class="col-xl-4">
+{{-- RIGHT COLUMN: COUNTER READINESS & SHIFT INSIGHTS --}}
+<div class="{{ $dashboardInsightsColumn ?? 'col-xl-4' }}">
 
     {{-- 1. COUNTER SELLING READINESS (READY FOR SALE IN POS) --}}
+    @if($canUsePos)
     <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden"
          style="border: 1px solid rgba(226, 232, 240, 0.9) !important; border-top: 3px solid #3b82f6 !important;">
         
@@ -46,9 +47,11 @@
             @endif
         </div>
     </div>
+    @endif
 
 
     {{-- 2. SHIFT PAYMENT BREAKDOWN (CASH DRAWER TALLY) --}}
+    @if($canViewSales)
     <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden"
          style="border: 1px solid rgba(226, 232, 240, 0.9) !important; border-top: 3px solid #10b981 !important;">
         
@@ -94,9 +97,11 @@
             </div>
         </div>
     </div>
+    @endif
 
 
     {{-- 3. RAW INGREDIENTS BUFFER ALERT (CHECK BEFORE YOU BAKE) --}}
+    @if($canViewInventory)
     <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden"
          style="border: 1px solid rgba(226, 232, 240, 0.9) !important; border-top: 3px solid #f59e0b !important;">
         
@@ -144,5 +149,6 @@
             @endif
         </div>
     </div>
+    @endif
 
 </div>

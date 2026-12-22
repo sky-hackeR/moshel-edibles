@@ -26,7 +26,7 @@ class AdminErrorPagesTest extends TestCase
     public function test_authenticated_admin_hitting_non_existent_route_sees_dashboard_shortcut()
     {
         $admin = Admin::create([
-            'name' => 'Super Admin',
+            'name' => 'Primary Admin',
             'email' => 'admin@moshel.test',
             'password' => bcrypt('password123'),
         ]);

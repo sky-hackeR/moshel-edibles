@@ -119,7 +119,7 @@ class ProductManagementTest extends TestCase
             'selling_price' => 1400.00,
         ]);
 
-        Mail::assertSent(PriceUpdated::class);
+        Mail::assertQueued(PriceUpdated::class);
     }
 
     public function test_product_with_recipe_cannot_be_deleted()
@@ -150,7 +150,7 @@ class ProductManagementTest extends TestCase
         $response->assertRedirect();
         $this->assertDatabaseHas('products', ['id' => $product->id]);
 
-        Mail::assertSent(ProductDeletionMail::class);
+        Mail::assertQueued(ProductDeletionMail::class);
     }
 
     public function test_admin_can_delete_product_without_recipe()

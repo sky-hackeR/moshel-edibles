@@ -44,11 +44,14 @@ class StockController extends Controller
      * Display Stock In history and stats
      */
     public function stockIn() {
+        $staff = request()->user('staff');
+        $isAdmin = request()->user('admin') !== null;
         $stockIns = StockIn::with([
                 'items',
                 'items.ingredient',
                 'items.unit',
                 'admin',
+                'staff',
             ])
             ->latest('created_at')
             ->latest('id')
@@ -68,6 +71,10 @@ class StockController extends Controller
             'units'       => Unit::where('use_for_purchase', true)->where('is_active', true)->get(),
             'stockIns'    => $stockIns,
             'stats'       => $stats,
+            'canCreateStockIn' => $isAdmin || ($staff && $staff->hasPermission('stock-in.create')),
+            'canViewOpeningStock' => $isAdmin || ($staff && $staff->hasPermission('opening-stock.view')),
+            'canBulkStockInDownload' => $isAdmin || ($staff && $staff->hasPermission('bulk.stock-in.download')),
+            'canBulkStockInUpload' => $isAdmin || ($staff && $staff->hasPermission('bulk.stock-in.upload') && $staff->hasPermission('bulk.stock-in.preview')),
         ]);
     }
 
@@ -99,10 +106,11 @@ class StockController extends Controller
                 'purchase_date' => $request->purchase_date,
                 'supplier'      => $request->supplier,
                 'note'          => $request->note,
-                'created_by'    => auth()->id(),
+                'created_by'    => (string) ($request->user('admin')?->id ?? $request->user('staff')?->id),
+                'staff_id'      => $request->user('staff')?->id,
             ]);
 
-            foreach ($request->items as $item) {
+            foreach (collect($request->items)->sortBy('ingredient_id') as $item) {
                 $ingredient = Ingredient::findOrFail($item['ingredient_id']);
                 $unit       = Unit::findOrFail($item['unit_id']);
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Staff;
 
 use App\Models\Staff;
+use App\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -31,6 +32,7 @@ class StaffErrorPagesTest extends TestCase
             'phone' => '08012345678',
             'password' => bcrypt('password123'),
         ]);
+        $staff->roles()->attach(Role::where('slug', 'cashier')->value('id'));
 
         $response = $this->actingAs($staff, 'staff')->get('/staff/non-existent-route-abc');
 

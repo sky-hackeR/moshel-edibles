@@ -162,7 +162,7 @@ class StockInManagementTest extends TestCase
         $this->assertEquals(20000, (float) $inventory->quantity);
         $this->assertEquals(1.50, round((float) $inventory->average_cost, 2));
 
-        Mail::assertSent(StockInRecorded::class);
+        Mail::assertQueued(StockInRecorded::class);
     }
 
     public function test_stock_in_validation_prevents_empty_items()

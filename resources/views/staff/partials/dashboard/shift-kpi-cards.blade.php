@@ -1,10 +1,47 @@
 {{-- =====================================================
      2. OPERATIONAL SHIFT KPI CARDS (4 TILES)
      ===================================================== --}}
-<div class="row g-3 mb-4 align-items-stretch">
+@php
+    $shiftKpiCount = collect([$canViewSales, $canViewProduction, $canViewInventory, $canViewStoreSales])->filter()->count();
+@endphp
+
+@if($shiftKpiCount > 0)
+<div class="staff-adaptive-card-grid mb-4" data-item-count="{{ $shiftKpiCount }}">
     {{-- CARD 1: MY SALES TODAY --}}
-    <div class="col-sm-6 col-xl-3">
+    @if($canViewSales)
+    <div>
         <div class="card h-100 border-0 shadow-sm rounded-3 staff-kpi-card" style="border: 1px solid rgba(226, 232, 240, 0.9) !important;">
+            @if($showStandaloneSalesTrend)
+                <div class="card-body p-3.5">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-lg-3">
+                            <div class="d-flex align-items-center justify-content-between mb-2">
+                                <span class="text-uppercase text-muted fw-bold font-size-11" style="letter-spacing: 0.5px;">My Sales Today</span>
+                                <div class="staff-kpi-icon bg-emerald-subtle text-emerald">
+                                    <i class="bx bx-cart font-size-18"></i>
+                                </div>
+                            </div>
+                            <h4 class="mb-1 fw-bold text-dark font-size-20">
+                                &#8358;{{ number_format($mySalesTotal, 2) }}
+                            </h4>
+                            <small class="text-muted font-size-12 d-block">
+                                {{ $mySalesCount }} {{ Str::plural('order', $mySalesCount) }} processed by you today
+                            </small>
+                        </div>
+                        <div class="col-lg-9 staff-sales-trend-panel">
+                            <div class="d-flex align-items-center justify-content-between mb-1">
+                                <span class="text-uppercase text-muted fw-bold font-size-11" style="letter-spacing: 0.5px;">My Sales Trend</span>
+                                <span class="badge bg-emerald-subtle text-emerald rounded-pill font-size-10">Last 7 days</span>
+                            </div>
+                            <div id="staff-sales-trend-chart" aria-label="Your sales trend over the last seven days"></div>
+                        </div>
+                    </div>
+                    <div class="pt-2.5 mt-2.5 border-top border-light d-flex align-items-center justify-content-between font-size-11 text-muted">
+                        <span>Access scope:</span>
+                        <strong class="text-success">Personal sales</strong>
+                    </div>
+                </div>
+            @else
             <div class="card-body p-3.5 d-flex flex-column justify-content-between">
                 <div>
                     <div class="d-flex align-items-center justify-content-between mb-2">
@@ -21,15 +58,23 @@
                     </small>
                 </div>
                 <div class="pt-2.5 mt-2.5 border-top border-light d-flex align-items-center justify-content-between font-size-11 text-muted">
-                    <span>Store contribution:</span>
-                    <strong class="text-success">{{ $salesContribution }}% of today's sales</strong>
+                    @if($canViewStoreSales)
+                        <span>Store contribution:</span>
+                        <strong class="text-success">{{ $salesContribution }}% of today's sales</strong>
+                    @else
+                        <span>Access scope:</span>
+                        <strong class="text-success">Personal sales</strong>
+                    @endif
                 </div>
             </div>
+            @endif
         </div>
     </div>
+    @endif
 
     {{-- CARD 2: MY PRODUCTION TODAY --}}
-    <div class="col-sm-6 col-xl-3">
+    @if($canViewProduction)
+    <div>
         <div class="card h-100 border-0 shadow-sm rounded-3 staff-kpi-card" style="border: 1px solid rgba(226, 232, 240, 0.9) !important;">
             <div class="card-body p-3.5 d-flex flex-column justify-content-between">
                 <div>
@@ -48,15 +93,22 @@
                     </small>
                 </div>
                 <div class="pt-2.5 mt-2.5 border-top border-light d-flex align-items-center justify-content-between font-size-11 text-muted">
-                    <span>Storewide bakery total:</span>
-                    <strong class="text-dark">{{ $overallProductionCount }} batches</strong>
+                    @if($canViewStoreProduction)
+                        <span>Storewide bakery total:</span>
+                        <strong class="text-dark">{{ $overallProductionCount }} batches</strong>
+                    @else
+                        <span>Access scope:</span>
+                        <strong class="text-dark">Personal batches</strong>
+                    @endif
                 </div>
             </div>
         </div>
     </div>
+    @endif
 
     {{-- CARD 3: RAW STOCK ALERTS --}}
-    <div class="col-sm-6 col-xl-3">
+    @if($canViewInventory)
+    <div>
         <div class="card h-100 border-0 shadow-sm rounded-3 staff-kpi-card" style="border: 1px solid rgba(226, 232, 240, 0.9) !important;">
             <div class="card-body p-3.5 d-flex flex-column justify-content-between">
                 <div>
@@ -83,9 +135,11 @@
             </div>
         </div>
     </div>
+    @endif
 
     {{-- CARD 4: STOREWIDE DAILY REGISTER --}}
-    <div class="col-sm-6 col-xl-3">
+    @if($canViewStoreSales)
+    <div>
         <div class="card h-100 border-0 shadow-sm rounded-3 staff-kpi-card" style="border: 1px solid rgba(226, 232, 240, 0.9) !important;">
             <div class="card-body p-3.5 d-flex flex-column justify-content-between">
                 <div>
@@ -111,4 +165,6 @@
             </div>
         </div>
     </div>
+    @endif
 </div>
+@endif

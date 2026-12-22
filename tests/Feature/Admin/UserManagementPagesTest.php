@@ -14,7 +14,7 @@ class UserManagementPagesTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createAdmin(string $name = 'Super Admin', string $email = 'superadmin@example.test'): Admin
+    private function createAdmin(string $name = 'Primary Admin', string $email = 'admin@example.test'): Admin
     {
         return Admin::create([
             'name' => $name,

@@ -1,24 +1,24 @@
 @php
     $admin = Auth::guard('admin')->user();
+    $staff = Auth::guard('staff')->user();
+    $isDelegatedStaff = !$admin && (bool) $staff;
+    $portalUser = $admin ?? $staff;
+    $workspaceHome = $isDelegatedStaff ? url('/staff/home') : url('/admin/home');
+    $profileUrl = $isDelegatedStaff ? url('/staff/profile') : url('/admin/profile');
+    $logoutUrl = $isDelegatedStaff ? url('/staff/logout') : url('/admin/logout');
 @endphp
 <!doctype html>
 <html lang="en">
 
 <head>
     <meta charset="utf-8" />
-    <title>{{ !empty($pageGlobalData->setting) ? $pageGlobalData->setting->site_name : "Food Production System" }} - Admin Dashboard</title>
+    <title>{{ !empty($pageGlobalData->setting) ? $pageGlobalData->setting->site_name : "Food Production System" }} - {{ $isDelegatedStaff ? 'Staff Management Workspace' : 'Admin Dashboard' }}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta content="{{ !empty($pageGlobalData->setting) ? $pageGlobalData->setting->description : "Production & Inventory Management" }}" name="description" />
     <meta content="skyhackeR" name="author" />
 
     <link rel="shortcut icon" href="{{ !empty($pageGlobalData->setting) ? asset($pageGlobalData->setting->favicon) : '' }}">
 
-    <!-- DataTables -->
-    <link href="{{ asset('assets/libs/datatables.net-bs4/css/dataTables.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
-    <link href="{{ asset('assets/libs/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
-
-    <!-- Responsive datatable examples -->
-    <link href="{{ asset('assets/libs/datatables.net-responsive-bs4/css/responsive.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />     
     <!-- Bootstrap & App CSS -->
     <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" />
@@ -219,7 +219,7 @@
             <div class="d-flex">
 
                 <div class="navbar-brand-box">
-                    <a href="{{ url('/admin/home') }}" class="logo logo-dark">
+                    <a href="{{ $workspaceHome }}" class="logo logo-dark">
                         <span class="logo-sm">
                             <img src="{{ asset($pageGlobalData->setting?->favicon) }}" alt="Favicon" 
                                 style="height: 30px; width: 44px; object-fit: contain; vertical-align: middle;">
@@ -230,7 +230,7 @@
                         </span>
                     </a>
 
-                    <a href="{{ url('/admin/home') }}" class="logo logo-light">
+                    <a href="{{ $workspaceHome }}" class="logo logo-light">
                         <span class="logo-sm">
                             <img src="{{ asset($pageGlobalData->setting?->favicon) }}" alt="Favicon" 
                                 style="height: 30px; width: 10px; object-fit: contain; vertical-align: middle;">
@@ -251,20 +251,20 @@
                 <div class="dropdown">
                     <button class="btn header-item" data-bs-toggle="dropdown">
                         <img class="rounded-circle header-profile-user" src="{{ asset('assets/images/users/avatar-1.jpg') }}">
-                        <span class="d-none d-xl-inline-block ms-1">{{ auth('admin')->user()?->name ?? 'Admin User' }}</span>
+                        <span class="d-none d-xl-inline-block ms-1">{{ $portalUser?->name ?? 'Admin User' }}</span>
                         <i class="mdi mdi-chevron-down"></i>
                     </button>
 
                     <div class="dropdown-menu dropdown-menu-end">
-                        <a class="dropdown-item" href="{{ url('/admin/profile') }}"><i class="bx bx-user me-1"></i>Profile</a>
+                        <a class="dropdown-item" href="{{ $profileUrl }}"><i class="bx bx-user me-1"></i>Profile</a>
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item text-danger"
-                        href="{{ url('/admin/logout') }}"
+                        href="{{ $logoutUrl }}"
                         onclick="event.preventDefault(); document.getElementById('logout-form-dropdown').submit();">
                             <i class="bx bx-power-off me-1"></i>Logout
                         </a>
 
-                        <form id="logout-form-dropdown" action="{{ url('/admin/logout') }}" method="POST" style="display:none;">
+                        <form id="logout-form-dropdown" action="{{ $logoutUrl }}" method="POST" style="display:none;">
                             @csrf
                         </form>
                     </div>
@@ -277,6 +277,7 @@
     <!-- SIDEBAR -->
     <div class="vertical-menu">
         <!-- Pinned Workspace Switcher (Admin Only) -->
+        @if(!$isDelegatedStaff)
         <div class="admin-workspace-switcher" id="adminSidebarSwitcher">
             <div class="admin-workspace-pill-group" role="tablist">
                 <button type="button" class="admin-workspace-btn active" data-workspace="bakery" title="Bakery & Production Operations">
@@ -293,10 +294,64 @@
                 </button>
             </div>
         </div>
+        @endif
 
         <div data-simplebar style="max-height: calc(100% - 60px);">
             <div id="sidebar-menu">
                 <ul class="metismenu list-unstyled" id="side-menu">
+
+                    @if($isDelegatedStaff)
+                    <li class="menu-title">Menu</li>
+                    @if($staff->hasPermission('dashboard.view'))
+                    <li>
+                        <a href="{{ url('/staff/home') }}"><i class="bx bx-home-circle"></i><span>Dashboard</span></a>
+                    </li>
+                    @endif
+
+                    @if($staff->hasAnyPermission(['units.manage', 'ingredients.manage', 'products.manage', 'recipes.manage']))
+                    <li class="menu-title">Catalog Management</li>
+                    @endif
+                    @if($staff->hasPermission('units.manage'))
+                    <li><a href="{{ url('/admin/unitManagement') }}"><i class="bx bx-transfer"></i><span>Unit Management</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('ingredients.manage'))
+                    <li><a href="{{ url('/admin/ingredients') }}"><i class="bx bx-box"></i><span>Ingredients</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('products.manage'))
+                    <li><a href="{{ url('/admin/products') }}"><i class="bx bx-food-menu"></i><span>Products</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('recipes.manage'))
+                    <li><a href="{{ url('/admin/recipes') }}"><i class="bx bx-receipt"></i><span>Recipes</span></a></li>
+                    @endif
+
+                    @if($staff->hasAnyPermission(['stock-in.view', 'opening-stock.view', 'storefront.manage', 'customers.manage']))
+                    <li class="menu-title">Operational Management</li>
+                    @endif
+                    @if($staff->hasPermission('stock-in.view'))
+                    <li><a href="{{ url('/admin/stockIn') }}"><i class="bx bx-download"></i><span>Stock In (Purchases)</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('opening-stock.view'))
+                    <li><a href="{{ url('/admin/openingStock') }}"><i class="bx bx-layer"></i><span>Opening Stock</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('storefront.manage'))
+                    <li><a href="{{ url('/admin/store') }}"><i class="bx bx-store"></i><span>Store Management</span></a></li>
+                    @endif
+                    @if($staff->hasPermission('customers.manage'))
+                    <li><a href="{{ url('/admin/customers') }}"><i class="bx bxs-user-detail"></i><span>Customers</span></a></li>
+                    @endif
+
+                    @if($staff->hasAnyPermission(['bulk.ingredients.download', 'bulk.ingredients.upload', 'bulk.products.download', 'bulk.products.upload', 'bulk.recipes.download', 'bulk.recipes.upload', 'bulk.stock-in.download', 'bulk.stock-in.upload', 'bulk.customers.download', 'bulk.customers.upload', 'bulk.opening-stock.download', 'bulk.opening-stock.upload']))
+                    <li class="menu-title">Data Operations</li>
+                    <li><a href="{{ route('bulk.operations.index') }}"><i class="bx bxs-spreadsheet"></i><span>Bulk Operations</span></a></li>
+                    @endif
+
+                    <li class="border-top mt-3 pt-2">
+                        <a href="{{ $logoutUrl }}" onclick="event.preventDefault(); document.getElementById('logout-form-sidebar').submit();">
+                            <i class="bx bx-power-off text-danger"></i><span class="text-danger font-weight-bold">Logout</span>
+                        </a>
+                        <form id="logout-form-sidebar" action="{{ $logoutUrl }}" method="POST" style="display:none;">@csrf</form>
+                    </li>
+                    @else
 
                     <!-- ========================================== -->
                     <!-- 1. DASHBOARD / OVERVIEW (System) -->
@@ -406,6 +461,12 @@
                             <span>Audit Log</span>
                         </a>
                     </li>
+                    <li data-workspace="system">
+                        <a href="{{ route('admin.approval-requests.index') }}">
+                            <i class="bx bx-check-shield"></i>
+                            <span>Staff Approvals</span>
+                        </a>
+                    </li>
 
                     <!-- ========================================== -->
                     <!-- PERSISTENT FOOTER ACTIONS -->
@@ -427,6 +488,8 @@
                             @csrf
                         </form>
                     </li>
+
+                    @endif
 
                 </ul>
             </div>
@@ -465,33 +528,7 @@
 <script src="{{ asset('assets/libs/metismenu/metisMenu.min.js') }}"></script>
 <script src="{{ asset('assets/libs/simplebar/simplebar.min.js') }}"></script>
 <script src="{{ asset('assets/libs/node-waves/waves.min.js') }}"></script>
-<!-- Required datatable js -->
-<script src="{{ asset('assets/libs/datatables.net/js/jquery.dataTables.min.js') }}"></script>
-<script>
-    // Global DataTables configuration: prevent blocking browser alerts and enforce safe retrieval across all tables
-    if (window.$ && $.fn && $.fn.dataTable) {
-        $.fn.dataTable.ext.errMode = 'none';
-        $.extend(true, $.fn.dataTable.defaults, {
-            retrieve: true
-        });
-    }
-</script>
-<script src="{{ asset('assets/libs/datatables.net-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
-<!-- Buttons examples -->
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/dataTables.buttons.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons-bs4/js/buttons.bootstrap4.min.js') }}"></script>
-<script src="{{ asset('assets/libs/jszip/jszip.min.js') }}"></script>
-<script src="{{ asset('assets/libs/pdfmake/build/pdfmake.min.js') }}"></script>
-<script src="{{ asset('assets/libs/pdfmake/build/vfs_fonts.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.html5.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.print.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.colVis.min.js') }}"></script>
-<!-- Responsive examples -->
-<script src="{{ asset('assets/libs/datatables.net-responsive/js/dataTables.responsive.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-responsive-bs4/js/responsive.bootstrap4.min.js') }}"></script>
-
-<!-- Datatable init js (cache busted) -->
-<script src="{{ asset('assets/js/pages/datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/datatables.init.js')) ? filemtime(public_path('assets/js/pages/datatables.init.js')) : '2.0.1' }}"></script>        
+<script src="{{ asset('assets/js/pages/lazy-datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/lazy-datatables.init.js')) ? filemtime(public_path('assets/js/pages/lazy-datatables.init.js')) : '1.0.0' }}"></script>
 <script src="{{ asset('assets/js/pages/excel-bulk-modal.init.js') }}?v={{ file_exists(public_path('assets/js/pages/excel-bulk-modal.init.js')) ? filemtime(public_path('assets/js/pages/excel-bulk-modal.init.js')) : '1.0.0' }}"></script>
 
 <script src="{{ asset('assets/js/app.js') }}"></script>
