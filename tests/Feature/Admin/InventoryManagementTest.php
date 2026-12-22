@@ -25,11 +25,14 @@ class InventoryManagementTest extends TestCase
 
     private function createStaff(): Staff
     {
-        return Staff::create([
+        $staff = Staff::create([
             'name' => 'Kitchen Staff',
             'email' => 'staff-inventory-' . uniqid() . '@example.test',
             'password' => bcrypt('secret123'),
         ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'inventory-officer')->value('id'));
+
+        return $staff;
     }
 
     private function seedBaseUnit(string $symbol = 'g', string $name = 'Gram', string $type = 'mass'): Unit

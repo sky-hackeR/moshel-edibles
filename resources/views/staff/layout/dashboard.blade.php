@@ -13,17 +13,42 @@
 
     <link rel="shortcut icon" href="{{ !empty($pageGlobalData->setting) ? asset($pageGlobalData->setting->favicon) : '' }}">
 
-    <link href="{{ asset('assets/libs/datatables.net-bs4/css/dataTables.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
-    <link href="{{ asset('assets/libs/datatables.net-buttons-bs4/css/buttons.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />
-
-    <link href="{{ asset('assets/libs/datatables.net-responsive-bs4/css/responsive.bootstrap4.min.css') }}" rel="stylesheet" type="text/css" />    
-    
     <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/app.min.css') }}" rel="stylesheet" id="app-style"/>
     <link href="{{ asset('assets/css/moshel-erp-components.css') }}" rel="stylesheet" type="text/css" />
 
     <link rel="stylesheet" href="{{ asset('assets/cdn.jsdelivr.net/gh/iconoir-icons/iconoir%40main/css/iconoir.css') }}">
+    <style>
+        /* Keeps the original cards, while allowing permission-filtered sections to fill their row. */
+        .staff-adaptive-card-grid {
+            --staff-grid-columns: 1;
+            display: grid;
+            grid-template-columns: repeat(var(--staff-grid-columns), minmax(0, 1fr));
+            gap: 1rem;
+        }
+
+        .staff-adaptive-card-grid > * {
+            min-width: 0;
+        }
+
+        @media (min-width: 768px) {
+            .staff-adaptive-card-grid[data-item-count="2"] { --staff-grid-columns: 2; }
+            .staff-adaptive-card-grid[data-item-count="3"] { --staff-grid-columns: 3; }
+            .staff-adaptive-card-grid[data-item-count="4"] { --staff-grid-columns: 2; }
+            .staff-adaptive-card-grid[data-item-count="6"] { --staff-grid-columns: 3; }
+        }
+
+        @media (min-width: 1200px) {
+            .staff-adaptive-card-grid[data-item-count="3"] { --staff-grid-columns: 3; }
+            .staff-adaptive-card-grid[data-item-count="4"] { --staff-grid-columns: 4; }
+            .staff-adaptive-card-grid[data-item-count="6"] { --staff-grid-columns: 3; }
+        }
+
+        @media (min-width: 1400px) {
+            .staff-adaptive-card-grid[data-item-count="5"] { --staff-grid-columns: 5; }
+        }
+    </style>
 </head>
 
 <body data-sidebar="light">
@@ -66,7 +91,9 @@
                         <i class="mdi mdi-chevron-down d-none d-xl-inline-block"></i>
                     </button>
                     <div class="dropdown-menu dropdown-menu-end">
-                        <a class="dropdown-item" href="{{ url('/staff/profile') }}"><i class="bx bx-user font-size-16 align-middle me-1"></i> Profile</a>
+                        @if($staff && $staff->hasPermission('profile.manage'))
+                            <a class="dropdown-item" href="{{ url('/staff/profile') }}"><i class="bx bx-user font-size-16 align-middle me-1"></i> Profile</a>
+                        @endif
                         <div class="dropdown-divider"></div>
                         <a class="dropdown-item text-danger" href="{{ url('/staff/logout') }}" 
                            onclick="event.preventDefault(); document.getElementById('logout-form-dropdown').submit();">
@@ -87,19 +114,28 @@
                 <ul class="metismenu list-unstyled">
 
                     <li class="menu-title">Menu</li>
+                    @if($staff && $staff->hasPermission('dashboard.view'))
                     <li>
                         <a href="{{ url('/staff/home') }}"><i class="bx bx-home-circle"></i><span>Dashboard</span></a>
                     </li>
+                    @endif
 
+                    @if($staff && $staff->hasAnyPermission(['production.view', 'production.history.own', 'production.history.team', 'production.history.all']))
                     <li class="menu-title">Production</li>
+                    @endif
+                    @if($staff && $staff->hasPermission('production.view'))
                     <li>
                         <a href="{{ url('/staff/production') }}"><i class="bx bx-wrench"></i><span>Production</span></a>
                     </li>
+                    @endif
 
+                    @if($staff && $staff->hasAnyPermission(['production.history.own', 'production.history.team', 'production.history.all']))
                     <li>
                         <a href="{{ url('/staff/productionHistory') }}"><i class="bx bx-history"></i><span>Production History</span></a>
                     </li>
+                    @endif
 
+                    @if($staff && $staff->hasPermission('inventory.view'))
                     <li class="menu-title">Inventory</li>
                     <li>
                         <a href="{{ url('/staff/inventory') }}">
@@ -107,14 +143,35 @@
                             <span>Current Stock</span>
                         </a>
                     </li>
+                    @endif
 
+                    @if($staff && $staff->hasAnyPermission(['bulk.ingredients.download', 'bulk.ingredients.upload', 'bulk.products.download', 'bulk.products.upload', 'bulk.recipes.download', 'bulk.recipes.upload', 'bulk.stock-in.download', 'bulk.stock-in.upload', 'bulk.customers.download', 'bulk.customers.upload', 'bulk.opening-stock.download', 'bulk.opening-stock.upload']))
+                    <li class="menu-title">Data Operations</li>
+                    <li>
+                        <a href="{{ route('bulk.operations.index') }}"><i class="bx bxs-spreadsheet"></i><span>Bulk Operations</span></a>
+                    </li>
+                    @endif
+
+                    @if($staff && $staff->hasAnyPermission(['pos.access', 'sales.view.own', 'sales.view.team', 'sales.view.all']))
                     <li class="menu-title">Sales & POS</li>
+                    @endif
+                    @if($staff && $staff->hasPermission('pos.access'))
                     <li>
                         <a href="{{ url('/staff/pos') }}"><i class="bx bx-cart"></i><span>Point of Sale (POS)</span></a>
                     </li>
+                    @endif
+                    @if($staff && $staff->hasAnyPermission(['sales.view.own', 'sales.view.team', 'sales.view.all']))
                     <li>
                         <a href="{{ url('/staff/salesHistory') }}"><i class="bx bx-list-check"></i><span>Sales History</span></a>
                     </li>
+                    @endif
+
+                    @if($staff && $staff->hasAnyPermission(['sales.void.request', 'inventory.stock-clear.request']))
+                    <li class="menu-title">Approvals</li>
+                    <li>
+                        <a href="{{ route('approval-requests.index') }}"><i class="bx bx-shield-quarter"></i><span>My Requests</span></a>
+                    </li>
+                    @endif
 
                     <li>
                         <a href="{{ url('/staff/logout') }}" 
@@ -161,30 +218,7 @@
 <script src="{{ asset('assets/libs/simplebar/simplebar.min.js') }}"></script>
 <script src="{{ asset('assets/libs/node-waves/waves.min.js') }}"></script>
 
-<script src="{{ asset('assets/libs/datatables.net/js/jquery.dataTables.min.js') }}"></script>
-<script>
-    // Global DataTables configuration: prevent blocking browser alerts and enforce safe retrieval across all tables
-    if (window.$ && $.fn && $.fn.dataTable) {
-        $.fn.dataTable.ext.errMode = 'none';
-        $.extend(true, $.fn.dataTable.defaults, {
-            retrieve: true
-        });
-    }
-</script>
-<script src="{{ asset('assets/libs/datatables.net-bs4/js/dataTables.bootstrap4.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/dataTables.buttons.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons-bs4/js/buttons.bootstrap4.min.js') }}"></script>
-<script src="{{ asset('assets/libs/jszip/jszip.min.js') }}"></script>
-<script src="{{ asset('assets/libs/pdfmake/build/pdfmake.min.js') }}"></script>
-<script src="{{ asset('assets/libs/pdfmake/build/vfs_fonts.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.html5.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.print.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-buttons/js/buttons.colVis.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-responsive/js/dataTables.responsive.min.js') }}"></script>
-<script src="{{ asset('assets/libs/datatables.net-responsive-bs4/js/responsive.bootstrap4.min.js') }}"></script>
-
-<!-- Datatable init js (cache busted) -->
-<script src="{{ asset('assets/js/pages/datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/datatables.init.js')) ? filemtime(public_path('assets/js/pages/datatables.init.js')) : '2.0.1' }}"></script>    
+<script src="{{ asset('assets/js/pages/lazy-datatables.init.js') }}?v={{ file_exists(public_path('assets/js/pages/lazy-datatables.init.js')) ? filemtime(public_path('assets/js/pages/lazy-datatables.init.js')) : '1.0.0' }}"></script>
 <script src="{{ asset('assets/js/app.js') }}"></script>
 
 @yield('script')

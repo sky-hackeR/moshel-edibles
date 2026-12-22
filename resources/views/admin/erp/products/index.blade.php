@@ -58,21 +58,29 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkProductsModal">
-                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
-                </button>
+                @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['bulk.products.download', 'bulk.products.upload']))
+                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkProductsModal">
+                        <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                    </button>
+                @endif
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addProduct">
                     <i class="bx bx-plus me-1 font-size-14"></i> Add Product
                 </button>
-                <a href="{{ route('admin.products.stock') }}" class="btn btn-outline-danger rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-error-alt me-1"></i> Stock Danger Zone
-                </a>
-                <a href="{{ route('openingStock') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-archive-in me-1"></i> Opening Stock
-                </a>
-                <a href="{{ route('recipes') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-book-open me-1"></i> Recipes
-                </a>
+                @if(auth('admin')->check())
+                    <a href="{{ route('admin.products.stock') }}" class="btn btn-outline-danger rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-error-alt me-1"></i> Stock Danger Zone
+                    </a>
+                @endif
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('opening-stock.view'))
+                    <a href="{{ route('openingStock') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-archive-in me-1"></i> Opening Stock
+                    </a>
+                @endif
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('recipes.manage'))
+                    <a href="{{ route('recipes') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-book-open me-1"></i> Recipes
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -322,6 +330,8 @@
     'accent' => '#2563EB',
     'downloadRoute' => route('admin.excel.products.download'),
     'uploadRoute' => route('admin.excel.products.upload'),
+    'canDownload' => auth('admin')->check() || auth('staff')->user()?->hasPermission('bulk.products.download'),
+    'canUpload' => auth('admin')->check() || (auth('staff')->user()?->hasPermission('bulk.products.upload') && auth('staff')->user()?->hasPermission('bulk.products.preview')),
     'sheetsDesc' => [
         'Instructions & Rules' => 'Pricing rules, Action dropdown guide, and removal safeguards.',
         'Current Catalog Overview' => 'Read-only product listing with selling prices, recipes, and stock.',

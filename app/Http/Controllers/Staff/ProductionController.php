@@ -85,7 +85,13 @@ class ProductionController extends Controller
     }
 
     public function liveInventoryStatus() {
-        $inventories = Inventory::select('ingredient_id', 'quantity', 'average_cost')->get()->keyBy('ingredient_id');
+        $staff = Auth::guard('staff')->user();
+        $columns = ['ingredient_id', 'quantity'];
+        if ($staff->hasPermission('inventory.cost.view')) {
+            $columns[] = 'average_cost';
+        }
+
+        $inventories = Inventory::select($columns)->get()->keyBy('ingredient_id');
         return response()->json([
             'status' => 'success',
             'timestamp' => now()->format('h:i:s A'),
@@ -97,7 +103,18 @@ class ProductionController extends Controller
      * Show production history to staff
      */
     public function productionHistory() {
-        $history = Production::with(['product', 'items.ingredient'])
+        $staff = Auth::guard('staff')->user();
+        $history = Production::with(['product', 'items.ingredient']);
+
+        if ($staff->hasPermission('production.history.all')) {
+            // Full history is intentionally available only by an explicit grant.
+        } elseif ($staff->hasPermission('production.history.team')) {
+            $history->whereNotNull('staff_id');
+        } else {
+            $history->where('staff_id', $staff->id);
+        }
+
+        $history = $history
             ->orderBy('created_at', 'desc')
             ->orderBy('id', 'desc')
             ->get();
@@ -139,7 +156,7 @@ class ProductionController extends Controller
             $itemsData = [];
             $finalProducedAt = $request->produced_at ? Carbon::parse($request->produced_at) : now();
 
-            foreach ($product->recipe->items as $item) {
+            foreach ($product->recipe->items->sortBy('ingredient_id') as $item) {
                 $baseQtyPerUnit = $item->unit->toBase($item->quantity); 
                 $totalRequiredBaseQty = $baseQtyPerUnit * $request->quantity;
 

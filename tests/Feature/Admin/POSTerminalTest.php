@@ -16,7 +16,7 @@ class POSTerminalTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function createAdmin(string $email = 'admin@example.test', string $name = 'Super Admin'): Admin
+    private function createAdmin(string $email = 'admin@example.test', string $name = 'Primary Admin'): Admin
     {
         return Admin::create([
             'name' => $name,
@@ -27,11 +27,14 @@ class POSTerminalTest extends TestCase
 
     private function createStaff(string $email = 'staff@example.test', string $name = 'Floor Cashier'): Staff
     {
-        return Staff::create([
+        $staff = Staff::create([
             'name' => $name,
             'email' => $email,
             'password' => Hash::make('secret-password'),
         ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'cashier')->value('id'));
+
+        return $staff;
     }
 
     private function createProduct(string $name = 'Premium Sweet Loaf', float $stock = 25.0, float $price = 1500.0, string $unit = 'Loaf'): Product

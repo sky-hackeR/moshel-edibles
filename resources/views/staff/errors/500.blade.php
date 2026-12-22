@@ -3,6 +3,7 @@
 @section('title', '500 - Internal Server Error')
 
 @section('content')
+@php($staff = auth('staff')->user())
 <div class="row justify-content-center">
     <div class="col-md-9 col-lg-7 col-xl-6">
         <div class="staff-error-card">
@@ -29,9 +30,11 @@
                     <a href="{{ url('/staff/home') }}" class="btn btn-outline-secondary">
                         <i class="bx bx-home-circle me-1"></i> Staff Dashboard
                     </a>
-                    <a href="{{ url('/staff/pos') }}" class="btn btn-outline-success">
-                        <i class="bx bx-cart me-1"></i> POS Terminal
-                    </a>
+                    @if($staff && $staff->hasPermission('pos.access'))
+                        <a href="{{ url('/staff/pos') }}" class="btn btn-outline-success">
+                            <i class="bx bx-cart me-1"></i> POS Terminal
+                        </a>
+                    @endif
                 @else
                     <a href="{{ url('/staff') }}" class="btn btn-outline-secondary">
                         <i class="bx bx-log-in me-1"></i> Staff Sign In

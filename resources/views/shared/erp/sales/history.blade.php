@@ -1,6 +1,8 @@
 @php
     $portal = $portal ?? 'admin';
     $isAdmin = ($portal === 'admin');
+    $canRequestVoid = $canRequestVoid ?? false;
+    $canOpenPos = $canOpenPos ?? $isAdmin;
 
     $totalOrdersCount = $sales->count();
     $paidSales = $sales->where('payment_status', 'paid');
@@ -158,9 +160,11 @@
                         <i class="bx bxs-file-export me-1"></i> Export Executive Excel
                     </a>
                 @endif
-                <a href="{{ url('/' . $portal . '/pos') }}" class="btn btn-primary rounded-pill px-3 fw-bold">
-                    <i class="bx bx-store me-1"></i> Open POS Terminal
-                </a>
+                @if($canOpenPos)
+                    <a href="{{ url('/' . $portal . '/pos') }}" class="btn btn-primary rounded-pill px-3 fw-bold">
+                        <i class="bx bx-store me-1"></i> Open POS Terminal
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -461,9 +465,16 @@
                                         @endif
                                     </div>
                                 @else
-                                    <button type="button" class="btn btn-sm btn-primary rounded px-3 fw-semibold" onclick="viewSaleDetails('{{ addslashes($sale->reference_no) }}')" title="View Thermal Receipt">
-                                        <i class="bx bx-receipt me-1"></i> Receipt
-                                    </button>
+                                    <div class="d-flex justify-content-center gap-1">
+                                        <button type="button" class="btn btn-sm btn-primary rounded px-3 fw-semibold" onclick="viewSaleDetails('{{ addslashes($sale->reference_no) }}')" title="View Thermal Receipt">
+                                            <i class="bx bx-receipt me-1"></i> Receipt
+                                        </button>
+                                        @if($canRequestVoid && !$isOnline)
+                                            <button type="button" class="btn btn-sm btn-outline-danger rounded px-2" onclick="requestVoidApproval({{ $sale->id }}, '{{ addslashes($sale->reference_no) }}')" title="Request void approval">
+                                                <i class="bx bx-shield-quarter"></i>
+                                            </button>
+                                        @endif
+                                    </div>
                                 @endif
                             </td>
                         </tr>
@@ -484,6 +495,8 @@
 {{-- VOID TRANSACTION MODAL (ADMIN ONLY) --}}
 @if($isAdmin)
     @include('admin.erp.partials.modals.sales.void-sale-modal')
+@elseif($canRequestVoid)
+    @include('staff.partials.modals.sales.request-void-modal')
 @endif
 
 <script>
@@ -530,6 +543,12 @@
         document.getElementById('void_sale_id').value = id;
         document.getElementById('void_ref_display').innerText = ref;
         new bootstrap.Modal(document.getElementById('voidSaleModal')).show();
+    }
+    @elseif($canRequestVoid)
+    function requestVoidApproval(id, ref) {
+        document.getElementById('approval_sale_id').value = id;
+        document.getElementById('approval_ref_display').innerText = ref;
+        new bootstrap.Modal(document.getElementById('requestVoidApprovalModal')).show();
     }
     @endif
 </script>

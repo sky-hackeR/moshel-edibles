@@ -107,7 +107,7 @@ class IngredientStockDangerController extends Controller
                 'quantity' => 0,
             ]);
 
-            $currentUser = Auth::user();
+            $currentUser = Auth::guard('admin')->user();
             $reason = $request->input('reason');
             $notes = $request->input('notes');
             $accountingType = $request->input('accounting_type', 'operational');
@@ -212,7 +212,7 @@ class IngredientStockDangerController extends Controller
                 'quantity' => 0,
             ]);
 
-            $currentUser = Auth::user();
+            $currentUser = Auth::guard('admin')->user();
             $reason = $request->input('reason');
             $notes = $request->input('notes');
             $accountingType = $request->input('accounting_type', 'operational');

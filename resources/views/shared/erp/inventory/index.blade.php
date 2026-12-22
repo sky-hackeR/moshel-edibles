@@ -26,6 +26,10 @@
 @php
     $portal = $portal ?? 'admin';
     $isAdmin = ($portal === 'admin');
+    $canViewInventoryCosts = $canViewInventoryCosts ?? $isAdmin;
+    $canCreateProduction = $canCreateProduction ?? $isAdmin;
+    $canAccessPos = $canAccessPos ?? $isAdmin;
+    $inventoryColumnCount = $isAdmin ? 9 : ($canViewInventoryCosts ? 8 : 7);
 
     $totalInventoryItems = $inventories->count();
     $lowStockCount = 0;
@@ -74,12 +78,16 @@
                         <i class="bx bx-food-menu me-1"></i> Ingredients Catalog
                     </a>
                 @else
+                    @if($canCreateProduction)
                     <a href="{{ route('production') }}" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm">
                         <i class="bx bx-layer me-1 font-size-14"></i> Production Workbench
                     </a>
+                    @endif
+                    @if($canAccessPos)
                     <a href="{{ route('pos') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
                         <i class="bx bx-calculator me-1"></i> POS Terminal
                     </a>
+                    @endif
                 @endif
             </div>
         </div>
@@ -227,7 +235,7 @@
                         <th style="min-width: {{ $isAdmin ? '120px' : '130px' }};">Base Unit</th>
                         <th style="min-width: {{ $isAdmin ? '140px' : '150px' }};">Stock on Hand</th>
                         <th style="min-width: 160px;">{{ $isAdmin ? 'Reorder Level & Status' : 'Reorder Threshold' }}</th>
-                        @if($isAdmin)
+                        @if($isAdmin || $canViewInventoryCosts)
                             <th style="min-width: 130px;">Average Cost</th>
                             <th style="min-width: 140px;">Total Valuation</th>
                         @else
@@ -349,7 +357,7 @@
                             @endif
 
                             {{-- STAFF: STOCK STATUS / ADMIN: FINANCIALS --}}
-                            @if($isAdmin)
+                            @if($isAdmin || $canViewInventoryCosts)
                                 {{-- AVERAGE COST --}}
                                 <td>
                                     <div class="fw-semibold text-dark font-size-13">
@@ -398,7 +406,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="{{ $isAdmin ? '9' : '7' }}" class="text-center py-5 text-muted">
+                            <td colspan="{{ $inventoryColumnCount }}" class="text-center py-5 text-muted">
                                 <i class="bx bx-cube font-size-24 d-block mb-1 text-muted"></i>
                                 No inventory records found in ledger.
                             </td>

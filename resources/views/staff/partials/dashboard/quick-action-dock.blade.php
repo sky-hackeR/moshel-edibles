@@ -1,8 +1,14 @@
 {{-- =====================================================
      3. FAST OPERATIONS DOCK (QUICK ACTION TILES)
      ===================================================== --}}
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
+@php
+    $quickActionCount = collect([$canUsePos, $canCreateProduction, $canViewInventory, $canViewSales])->filter()->count();
+@endphp
+
+@if($quickActionCount > 0)
+<div class="staff-adaptive-card-grid mb-4" data-item-count="{{ $quickActionCount }}">
+    @if($canUsePos)
+    <div>
         <a href="{{ url('staff/pos') }}" class="card border-0 shadow-sm rounded-3 text-decoration-none staff-action-tile h-100">
             <div class="card-body p-3 text-center">
                 <div class="avatar-sm rounded-3 bg-primary-subtle text-primary mx-auto mb-2 d-flex align-items-center justify-content-center">
@@ -13,8 +19,10 @@
             </div>
         </a>
     </div>
+    @endif
 
-    <div class="col-6 col-md-3">
+    @if($canCreateProduction)
+    <div>
         <a href="{{ url('staff/production') }}" class="card border-0 shadow-sm rounded-3 text-decoration-none staff-action-tile h-100">
             <div class="card-body p-3 text-center">
                 <div class="avatar-sm rounded-3 bg-success-subtle text-success mx-auto mb-2 d-flex align-items-center justify-content-center">
@@ -25,8 +33,10 @@
             </div>
         </a>
     </div>
+    @endif
 
-    <div class="col-6 col-md-3">
+    @if($canViewInventory)
+    <div>
         <a href="{{ url('staff/inventory') }}" class="card border-0 shadow-sm rounded-3 text-decoration-none staff-action-tile h-100">
             <div class="card-body p-3 text-center">
                 <div class="avatar-sm rounded-3 bg-warning-subtle text-warning mx-auto mb-2 d-flex align-items-center justify-content-center">
@@ -37,8 +47,10 @@
             </div>
         </a>
     </div>
+    @endif
 
-    <div class="col-6 col-md-3">
+    @if($canViewSales)
+    <div>
         <a href="{{ url('staff/salesHistory') }}" class="card border-0 shadow-sm rounded-3 text-decoration-none staff-action-tile h-100">
             <div class="card-body p-3 text-center">
                 <div class="avatar-sm rounded-3 bg-info-subtle text-info mx-auto mb-2 d-flex align-items-center justify-content-center">
@@ -49,4 +61,6 @@
             </div>
         </a>
     </div>
+    @endif
 </div>
+@endif

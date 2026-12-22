@@ -118,7 +118,7 @@
             <div class="modal-footer bg-light border-top px-4 py-2.5 d-flex justify-content-between">
                 <div class="font-size-11 text-muted">
                     <i class="mdi mdi-account-circle-outline me-1"></i> Recorded by: 
-                    <strong>{{ $stock->admin->name ?? 'System Admin' }}</strong> on {{ $stock->created_at->format('M d, Y h:i A') }}
+                    <strong>{{ $stock->admin->name ?? $stock->staff->name ?? 'System Admin' }}</strong> on {{ $stock->created_at->format('M d, Y h:i A') }}
                 </div>
                 <button type="button" class="btn btn-secondary rounded-pill px-4 font-size-12" data-bs-dismiss="modal">Close</button>
             </div>

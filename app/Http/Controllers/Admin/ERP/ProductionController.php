@@ -149,7 +149,7 @@ class ProductionController extends Controller
             $itemsData = [];
             $finalProducedAt = $request->produced_at ? Carbon::parse($request->produced_at) : now();
 
-            foreach ($product->recipe->items as $item) {
+            foreach ($product->recipe->items->sortBy('ingredient_id') as $item) {
                 $baseQtyPerUnit = $item->unit->toBase($item->quantity); 
                 $totalRequiredBaseQty = $baseQtyPerUnit * $request->quantity;
 

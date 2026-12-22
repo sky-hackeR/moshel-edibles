@@ -81,7 +81,7 @@ class ProductStockDangerController extends Controller
                 'stock_on_hand' => 0,
             ]);
 
-            $currentUser = Auth::user();
+            $currentUser = Auth::guard('admin')->user();
             $reason = $request->input('reason');
             $notes = $request->input('notes');
             $accountingType = $request->input('accounting_type', 'operational');
@@ -177,7 +177,7 @@ class ProductStockDangerController extends Controller
                 'stock_on_hand' => 0,
             ]);
 
-            $currentUser = Auth::user();
+            $currentUser = Auth::guard('admin')->user();
             $reason = $request->input('reason');
             $notes = $request->input('notes');
             $accountingType = $request->input('accounting_type', 'operational');

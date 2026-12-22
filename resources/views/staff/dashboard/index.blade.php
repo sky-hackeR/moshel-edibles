@@ -15,6 +15,11 @@
         }
     }
     $salesContribution = $overallSalesCount > 0 ? round(($mySalesCount / $overallSalesCount) * 100) : 0;
+    $hasShiftActivity = $canViewSales || $canViewProduction;
+    $hasShiftInsights = $canUsePos || $canViewSales || $canViewInventory;
+    $shiftActivityColumn = $hasShiftInsights ? 'col-xl-8' : 'col-12';
+    $shiftInsightsColumn = $hasShiftActivity ? 'col-xl-4' : 'col-12';
+    $showStandaloneSalesTrend = $canViewSales && !$canViewProduction && !$canViewInventory && !$canViewStoreSales;
 @endphp
 
 <div class="container-fluid py-3">
@@ -29,13 +34,19 @@
     @include('staff.partials.dashboard.quick-action-dock')
 
     {{-- 4. MASTER-DETAIL OPERATIONAL SECTION --}}
-    <div class="row g-4">
-        {{-- LEFT COLUMN: MY LIVE SHIFT ACTIVITY (col-xl-8) --}}
-        @include('staff.partials.dashboard.shift-operations-log')
+    @if($hasShiftActivity || $hasShiftInsights)
+        <div class="row g-4">
+            {{-- LEFT COLUMN: MY LIVE SHIFT ACTIVITY --}}
+            @if($hasShiftActivity)
+                @include('staff.partials.dashboard.shift-operations-log', ['dashboardOperationsColumn' => $shiftActivityColumn])
+            @endif
 
-        {{-- RIGHT COLUMN: COUNTER READINESS & SHIFT INSIGHTS (col-xl-4) --}}
-        @include('staff.partials.dashboard.counter-stock-and-alerts')
-    </div>
+            {{-- RIGHT COLUMN: COUNTER READINESS & SHIFT INSIGHTS --}}
+            @if($hasShiftInsights)
+                @include('staff.partials.dashboard.counter-stock-and-alerts', ['dashboardInsightsColumn' => $shiftInsightsColumn])
+            @endif
+        </div>
+    @endif
 
 </div>
 
@@ -120,6 +131,68 @@
         padding: 0.85rem 1rem;
         border-bottom: 1px solid #f1f5f9;
     }
+    .staff-sales-trend-panel {
+        min-width: 0;
+    }
+    @media (min-width: 992px) {
+        .staff-sales-trend-panel {
+            border-left: 1px solid #eef2f7;
+            padding-left: 1.5rem;
+        }
+    }
+    @media (max-width: 991.98px) {
+        .staff-sales-trend-panel {
+            border-top: 1px solid #eef2f7;
+            padding-top: 1rem;
+        }
+    }
 </style>
 
+@endsection
+
+@section('scripts')
+@if($showStandaloneSalesTrend)
+<script src="{{ asset('assets/libs/apexcharts/apexcharts.min.js') }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const chartElement = document.querySelector('#staff-sales-trend-chart');
+
+    if (!chartElement || !window.ApexCharts) return;
+
+    new ApexCharts(chartElement, {
+        series: [{ name: 'Sales', data: @json($mySalesTrendValues) }],
+        chart: {
+            type: 'area',
+            height: 130,
+            toolbar: { show: false },
+            sparkline: { enabled: false },
+            animations: {
+                enabled: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+                easing: 'easeinout',
+                speed: 550,
+            },
+        },
+        colors: ['#059669'],
+        stroke: { curve: 'smooth', width: 3 },
+        fill: {
+            type: 'gradient',
+            gradient: { shadeIntensity: 1, opacityFrom: 0.28, opacityTo: 0.03, stops: [0, 90, 100] },
+        },
+        dataLabels: { enabled: false },
+        markers: { size: 3, strokeWidth: 0, hover: { size: 5 } },
+        grid: { borderColor: '#edf2f7', strokeDashArray: 3, padding: { left: 0, right: 0, top: -8, bottom: -6 } },
+        xaxis: {
+            categories: @json($mySalesTrendLabels),
+            labels: { style: { colors: '#94a3b8', fontSize: '10px' } },
+            axisBorder: { show: false },
+            axisTicks: { show: false },
+        },
+        yaxis: { show: false },
+        tooltip: {
+            y: { formatter: function (value) { return '₦' + Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); } },
+        },
+    }).render();
+});
+</script>
+@endif
 @endsection

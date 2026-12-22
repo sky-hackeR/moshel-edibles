@@ -237,7 +237,7 @@ class RecipeManagementTest extends TestCase
             'base_quantity' => 200,
         ]);
 
-        Mail::assertSent(RecipeUpdated::class);
+        Mail::assertQueued(RecipeUpdated::class);
     }
 
     public function test_admin_can_delete_recipe_and_dispatches_notification()
@@ -268,6 +268,6 @@ class RecipeManagementTest extends TestCase
         $response->assertRedirect();
         $this->assertSoftDeleted('recipes', ['id' => $recipe->id]);
 
-        Mail::assertSent(RecipeDeleted::class);
+        Mail::assertQueued(RecipeDeleted::class);
     }
 }

@@ -24,6 +24,12 @@ class AuditLogger
             if (Auth::guard('admin')->check()) {
                 return ['admin', Auth::guard('admin')->user()];
             }
+            // Selected management modules can be delegated to a staff account.
+            // Keep their actions attributable to the staff actor even though the
+            // established management URLs remain under the /admin prefix.
+            if (Auth::guard('staff')->check()) {
+                return ['staff', Auth::guard('staff')->user()];
+            }
             // Do NOT create guest admin sessions for unauthenticated admin login/assets
             return [null, null];
         }

@@ -113,7 +113,7 @@
                         <th class="text-center" style="width: 50px;">S/N</th>
                         <th>Staff Member</th>
                         <th>Email Address</th>
-                        <th>Assigned Workspaces</th>
+                        <th>Assigned Roles</th>
                         <th>Onboarded Date</th>
                         <th class="text-center" style="width: 130px;">Actions</th>
                     </tr>
@@ -151,15 +151,20 @@
                         </td>
                         <td>
                             <div class="d-flex flex-wrap gap-1">
-                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill font-size-10 px-2 py-0">
-                                    <i class="bx bx-calculator me-1"></i>POS Cashier
-                                </span>
-                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill font-size-10 px-2 py-0">
-                                    <i class="bx bx-cookie me-1"></i>Production
-                                </span>
-                                <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill font-size-10 px-2 py-0">
-                                    <i class="bx bx-box me-1"></i>Stock In
-                                </span>
+                                @forelse($staff->roles as $role)
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill font-size-10 px-2 py-0">
+                                        <i class="bx bx-shield-quarter me-1"></i>{{ $role->name }}
+                                    </span>
+                                @empty
+                                    <span class="badge bg-warning-subtle text-warning border border-warning-subtle rounded-pill font-size-10 px-2 py-0">
+                                        <i class="bx bx-error-circle me-1"></i>No role assigned
+                                    </span>
+                                @endforelse
+                                @if($staff->directPermissions->isNotEmpty())
+                                    <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill font-size-10 px-2 py-0">
+                                        <i class="bx bx-key me-1"></i>{{ $staff->directPermissions->count() }} direct grant{{ $staff->directPermissions->count() === 1 ? '' : 's' }}
+                                    </span>
+                                @endif
                             </div>
                         </td>
                         <td>
@@ -177,6 +182,14 @@
                                         data-bs-target="#viewStaff{{ $staff->id }}"
                                         title="View Staff Profile">
                                     <i class="bx bx-user me-1"></i>Profile
+                                </button>
+
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary rounded-pill px-2 py-1 font-size-11"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#accessStaff{{ $staff->id }}"
+                                        title="Manage staff access">
+                                    <i class="bx bx-shield-quarter me-1"></i>Access
                                 </button>
 
                                 {{-- Revoke Staff Modal Trigger --}}
@@ -208,6 +221,9 @@
         $firstName = $nameParts[1] ?? null;
         $middleName = count($nameParts) > 2 ? implode(' ', array_slice($nameParts, 2)) : null;
         $initial = strtoupper(substr(trim($staff->name), 0, 1)) ?: 'S';
+        $staffRoleIds = $staff->roles->pluck('id')->all();
+        $staffDirectPermissionIds = $staff->directPermissions->pluck('id')->all();
+        $staffPermissionSources = $staff->permissionSources();
     @endphp
 
     {{-- VIEW STAFF PROFILE MODAL --}}
@@ -292,35 +308,43 @@
                     {{-- Staff Role Privileges Overview --}}
                     <div class="card border bg-white mt-3 mb-0 shadow-none rounded-3">
                         <div class="card-header bg-light py-2 px-3 border-bottom d-flex align-items-center justify-content-between">
-                            <span class="text-uppercase fw-bold text-muted font-size-11">Functional Permissions &amp; Guardrails</span>
-                            <span class="badge bg-success text-white font-size-10">Operations Tier</span>
+                            <span class="text-uppercase fw-bold text-muted font-size-11">Assigned Roles &amp; Effective Permissions</span>
+                            <span class="badge bg-success text-white font-size-10">RBAC Controlled</span>
                         </div>
                         <div class="card-body p-3 font-size-12">
+                            <div class="mb-3">
+                                <span class="text-muted d-block mb-1">Roles</span>
+                                @forelse($staff->roles as $role)
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill font-size-10 px-2 py-1 me-1 mb-1">
+                                        <i class="bx bx-shield-quarter me-1"></i>{{ $role->name }}
+                                    </span>
+                                @empty
+                                    <span class="text-warning"><i class="bx bx-error-circle me-1"></i>No role assigned</span>
+                                @endforelse
+                            </div>
                             <div class="row g-2">
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-check-circle text-success font-size-15"></i>
-                                    <span>Point of Sale Terminal Transactions</span>
-                                </div>
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-check-circle text-success font-size-15"></i>
-                                    <span>Recording Production Yields &amp; Batches</span>
-                                </div>
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-check-circle text-success font-size-15"></i>
-                                    <span>Stock In Receiving &amp; Quantity Logging</span>
-                                </div>
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-x-circle text-danger font-size-15"></i>
-                                    <span class="text-muted">Cannot Modify Financial Ledgers</span>
-                                </div>
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-x-circle text-danger font-size-15"></i>
-                                    <span class="text-muted">Cannot Delete Core Audit Trails</span>
-                                </div>
-                                <div class="col-sm-6 d-flex align-items-center gap-2">
-                                    <i class="bx bx-x-circle text-danger font-size-15"></i>
-                                    <span class="text-muted">Restricted from Stock Danger Zone</span>
-                                </div>
+                                @forelse($staff->effectivePermissions() as $permission)
+                                    @php
+                                        $source = $staffPermissionSources->get($permission->id);
+                                    @endphp
+                                    <div class="col-sm-6 d-flex align-items-center gap-2">
+                                        <i class="bx bx-check-circle text-success font-size-15"></i>
+                                        <span>
+                                            {{ $permission->label }}
+                                            <small class="d-block text-muted">
+                                                @if($source['direct'] && $source['roles']->isNotEmpty())
+                                                    Direct grant + {{ $source['roles']->implode(', ') }}
+                                                @elseif($source['direct'])
+                                                    Direct grant
+                                                @else
+                                                    Via {{ $source['roles']->implode(', ') }}
+                                                @endif
+                                            </small>
+                                        </span>
+                                    </div>
+                                @empty
+                                    <div class="col-12 text-muted">No operational permission is currently assigned.</div>
+                                @endforelse
                             </div>
                         </div>
                     </div>
@@ -333,6 +357,114 @@
                     <button type="button" class="btn btn-secondary btn-sm rounded-pill px-4" data-bs-dismiss="modal">Close Profile</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    {{-- STAFF ACCESS CONTROL MODAL --}}
+    <div class="modal fade" id="accessStaff{{ $staff->id }}" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <form method="POST" action="{{ route('staff.access.update', $staff) }}" class="w-100">
+                @csrf
+                <div class="modal-content border-0 shadow" style="border-radius: 12px; overflow: hidden;">
+                    <div class="modal-header text-white border-0 py-3 px-4" style="background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bx bx-shield-quarter font-size-22"></i>
+                            <h5 class="modal-title text-white fw-bold mb-0">Manage Staff Access</h5>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+
+                    <div class="modal-body p-4">
+                        <div class="d-flex align-items-center gap-2 mb-3 p-3 bg-light border rounded-3">
+                            <span class="avatar-title rounded-circle bg-primary-subtle text-primary fw-bold" style="width: 36px; height: 36px;">{{ $initial }}</span>
+                            <div>
+                                <h6 class="mb-0 fw-bold text-dark">{{ $staff->name }}</h6>
+                                <small class="text-muted">{{ $staff->email }}</small>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label fw-bold text-dark font-size-13 mb-1">Operational Roles</label>
+                            <p class="text-muted font-size-11 mb-2">Roles provide the normal workspace access for this account. An account can have more than one role.</p>
+                            <div class="row g-2">
+                                @foreach($roles as $role)
+                                    <div class="col-md-6">
+                                        <label class="border rounded-3 p-2 w-100 h-100 d-flex align-items-start gap-2 cursor-pointer">
+                                            <input class="form-check-input mt-1 js-role-assignment" type="checkbox" name="role_ids[]" value="{{ $role->id }}" data-permission-ids='@json($role->permissions->pluck('id')->values()->all())' {{ in_array($role->id, $staffRoleIds, true) ? 'checked' : '' }}>
+                                            <span>
+                                                <span class="d-block fw-semibold text-dark font-size-12">{{ $role->name }}</span>
+                                                <small class="text-muted font-size-11">{{ $role->description }}</small>
+                                            </span>
+                                        </label>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="form-label fw-bold text-dark font-size-13 mb-1">Effective &amp; Direct Permission Access</label>
+                            <p class="text-muted font-size-11 mb-2">A checked permission marked <strong>Via role</strong> is already active through an assigned role and is not saved as a duplicate grant. Select an unchecked item only when this account needs an individual exception.</p>
+                            <div class="accordion" id="permissionGroups{{ $staff->id }}">
+                                @foreach($permissionsByGroup as $group => $permissions)
+                                    <div class="accordion-item border mb-2 rounded-3 overflow-hidden">
+                                        <h2 class="accordion-header" id="permissionHeading{{ $staff->id }}{{ $loop->index }}">
+                                            <button class="accordion-button {{ $loop->first ? '' : 'collapsed' }} py-2 px-3 fw-semibold font-size-12" type="button" data-bs-toggle="collapse" data-bs-target="#permissionCollapse{{ $staff->id }}{{ $loop->index }}">
+                                                {{ $group }}
+                                            </button>
+                                        </h2>
+                                        <div id="permissionCollapse{{ $staff->id }}{{ $loop->index }}" class="accordion-collapse collapse {{ $loop->first ? 'show' : '' }}" data-bs-parent="#permissionGroups{{ $staff->id }}">
+                                            <div class="accordion-body p-3">
+                                                <div class="row g-2">
+                                                    @foreach($permissions as $permission)
+                                                        @php
+                                                            $source = $staffPermissionSources->get($permission->id, ['direct' => false, 'roles' => collect()]);
+                                                            $isDirect = $source['direct'];
+                                                            $roleNames = $source['roles'];
+                                                            $isInherited = $roleNames->isNotEmpty();
+                                                        @endphp
+                                                        <div class="col-md-6">
+                                                            <label class="form-check d-flex align-items-start gap-2 mb-0">
+                                                                <input class="form-check-input mt-1 js-permission-grant"
+                                                                    type="checkbox"
+                                                                    value="{{ $permission->id }}"
+                                                                    data-permission-id="{{ $permission->id }}"
+                                                                    data-direct="{{ $isDirect ? '1' : '0' }}"
+                                                                    {{ $isDirect ? 'name=permission_ids[] checked' : '' }}
+                                                                    {{ !$isDirect && $isInherited ? 'checked disabled' : '' }}>
+                                                                <span>
+                                                                    <span class="d-block text-dark font-size-12">{{ $permission->label }}</span>
+                                                                    <small class="text-muted font-size-10">{{ $permission->name }}</small>
+                                                                    <small class="d-block font-size-10 js-permission-source {{ $isInherited && !$isDirect ? 'text-success' : 'text-primary' }}" data-source-for="{{ $permission->id }}">
+                                                                        @if($isDirect && $isInherited)
+                                                                            Direct grant + via {{ $roleNames->implode(', ') }}
+                                                                        @elseif($isDirect)
+                                                                            Direct grant
+                                                                        @elseif($isInherited)
+                                                                            Already active via {{ $roleNames->implode(', ') }}
+                                                                        @endif
+                                                                    </small>
+                                                                </span>
+                                                            </label>
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer bg-light py-2 px-4 d-flex align-items-center justify-content-between">
+                        <span class="text-muted font-size-11"><i class="bx bx-shield me-1 text-primary"></i>Every access change is recorded in the audit log.</span>
+                        <div>
+                            <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary rounded-pill px-4 shadow-sm fw-semibold"><i class="bx bx-save me-1"></i>Save Access</button>
+                        </div>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -425,6 +557,18 @@
                         <small class="text-muted font-size-11">A secure password setup invitation will be automatically dispatched to this inbox.</small>
                     </div>
 
+                    <div class="mb-3">
+                        <label class="form-label fw-bold text-dark font-size-13">Initial Operational Role</label>
+                        <select name="role_ids[]" class="form-select" size="4" aria-label="Initial operational role">
+                            @foreach($roles as $role)
+                                <option value="{{ $role->id }}" {{ old('role_ids.0', $role->slug === 'cashier' ? $role->id : null) == $role->id ? 'selected' : '' }}>
+                                    {{ $role->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                        <small class="text-muted font-size-11">Choose the normal role for this account. You can assign extra roles or one-off permissions from the staff directory after enrolment.</small>
+                    </div>
+
                     <div class="alert alert-soft-success border-success font-size-12 d-flex align-items-center gap-2 mb-0">
                         <i class="bx bx-shield-quarter font-size-18 text-success flex-shrink-0"></i>
                         <div>
@@ -458,6 +602,91 @@ document.addEventListener('DOMContentLoaded', function () {
             btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span> Enrolling Staff...';
         });
     }
+
+    document.querySelectorAll('[id^="accessStaff"]').forEach(function (modal) {
+        const roleInputs = modal.querySelectorAll('.js-role-assignment');
+        const permissionInputs = modal.querySelectorAll('.js-permission-grant');
+
+        function selectedRoleNamesByPermission() {
+            const sources = {};
+
+            roleInputs.forEach(function (roleInput) {
+                if (!roleInput.checked) return;
+
+                let permissionIds = [];
+                try {
+                    permissionIds = JSON.parse(roleInput.dataset.permissionIds || '[]');
+                } catch (error) {
+                    permissionIds = [];
+                }
+
+                const roleName = roleInput.closest('label')?.querySelector('.fw-semibold')?.textContent?.trim() || 'assigned role';
+                permissionIds.forEach(function (permissionId) {
+                    if (!sources[permissionId]) sources[permissionId] = [];
+                    sources[permissionId].push(roleName);
+                });
+            });
+
+            return sources;
+        }
+
+        function refreshEffectivePermissionState() {
+            const roleSources = selectedRoleNamesByPermission();
+
+            permissionInputs.forEach(function (input) {
+                const permissionId = input.dataset.permissionId;
+                const roles = roleSources[permissionId] || [];
+                const hasDirectGrant = input.dataset.direct === '1';
+                const isInherited = roles.length > 0;
+                const sourceLabel = modal.querySelector('[data-source-for="' + permissionId + '"]');
+
+                if (hasDirectGrant) {
+                    input.checked = true;
+                    input.disabled = false;
+                    input.name = 'permission_ids[]';
+                } else if (isInherited) {
+                    input.checked = true;
+                    input.disabled = true;
+                    input.removeAttribute('name');
+                } else {
+                    input.checked = false;
+                    input.disabled = false;
+                    input.name = 'permission_ids[]';
+                }
+
+                if (!sourceLabel) return;
+
+                sourceLabel.classList.remove('text-primary', 'text-success');
+                if (hasDirectGrant && isInherited) {
+                    sourceLabel.textContent = 'Direct grant + via ' + roles.join(', ');
+                    sourceLabel.classList.add('text-primary');
+                } else if (hasDirectGrant) {
+                    sourceLabel.textContent = 'Direct grant';
+                    sourceLabel.classList.add('text-primary');
+                } else if (isInherited) {
+                    sourceLabel.textContent = 'Already active via ' + roles.join(', ');
+                    sourceLabel.classList.add('text-success');
+                } else {
+                    sourceLabel.textContent = '';
+                }
+            });
+        }
+
+        roleInputs.forEach(function (input) {
+            input.addEventListener('change', refreshEffectivePermissionState);
+        });
+
+        permissionInputs.forEach(function (input) {
+            input.addEventListener('change', function () {
+                if (!input.disabled) {
+                    input.dataset.direct = input.checked ? '1' : '0';
+                    refreshEffectivePermissionState();
+                }
+            });
+        });
+
+        refreshEffectivePermissionState();
+    });
 });
 </script>
 @endsection

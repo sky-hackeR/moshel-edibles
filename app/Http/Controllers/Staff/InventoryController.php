@@ -28,6 +28,7 @@ class InventoryController extends Controller
     //
 
     public function inventory() {
+        $staff = Auth::guard('staff')->user();
         $inventories = Inventory::with(['ingredient.baseUnit'])
             ->orderBy('updated_at', 'desc')
             ->orderBy('id', 'desc')
@@ -35,6 +36,9 @@ class InventoryController extends Controller
 
         return view('staff.inventory.index', [
             'inventories' => $inventories,
+            'canViewInventoryCosts' => $staff->hasPermission('inventory.cost.view'),
+            'canCreateProduction' => $staff->hasPermission('production.create'),
+            'canAccessPos' => $staff->hasPermission('pos.access'),
         ]);
     }
 

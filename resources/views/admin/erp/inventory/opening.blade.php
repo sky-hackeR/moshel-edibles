@@ -93,9 +93,11 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkOpeningStockModal">
-                    <i class="bx bxs-file-export me-1"></i> Excel Reconciliation Workbook
-                </button>
+                @if($canBulkOpeningStockDownload || $canBulkOpeningStockUpload)
+                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkOpeningStockModal">
+                        <i class="bx bxs-file-export me-1"></i> Excel Reconciliation Workbook
+                    </button>
+                @endif
                 <span class="badge bg-light text-dark border px-3 py-1.5 font-size-12 fw-medium">
                     <i class="bx bx-shield-quarter me-1 text-primary"></i> Audited Entry Protocol
                 </span>
@@ -170,7 +172,13 @@
 {{-- =====================================================
      OPENING STOCK ENTRY WORKBENCH
      ===================================================== --}}
+@if($canCreateOpeningStock)
 @include('admin.erp.partials.workbenches.opening-stock-workbench')
+@else
+<div class="alert alert-soft-info border-info font-size-12 mb-4">
+    <i class="bx bx-info-circle me-1"></i> You can review the opening-stock ledger, but recording a new opening balance is not assigned to this account.
+</div>
+@endif
 
 {{-- =====================================================
      OPENING STOCK AUDIT LEDGER
@@ -229,7 +237,7 @@
                             <td data-order="{{ $openingStock->created_at->timestamp }}">
                                 <span class="d-block fw-semibold text-dark">{{ $openingStock->created_at->format('d M, Y') }}</span>
                                 <small class="text-muted font-size-11">
-                                    <i class="bx bx-user me-0.5 text-primary"></i>{{ optional($openingStock->admin)->name ?? 'Officer' }}
+                                    <i class="bx bx-user me-0.5 text-primary"></i>{{ optional($openingStock->admin)->name ?? optional($openingStock->staff)->name ?? 'Officer' }}
                                 </small>
                             </td>
 
@@ -313,6 +321,8 @@
     'accent' => '#D97706',
     'downloadRoute' => route('admin.excel.openingStock.download'),
     'uploadRoute' => route('admin.excel.openingStock.upload'),
+    'canDownload' => $canBulkOpeningStockDownload,
+    'canUpload' => $canBulkOpeningStockUpload,
     'sheetsDesc' => [
         'Instructions & Rules' => 'Guide on physical stock count calibration and audit logging.',
         'Current Stock Balances' => 'Read-only list of all products and raw materials with current balances.',

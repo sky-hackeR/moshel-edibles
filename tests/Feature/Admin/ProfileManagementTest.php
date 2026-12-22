@@ -23,11 +23,14 @@ class ProfileManagementTest extends TestCase
 
     private function createStaff(): Staff
     {
-        return Staff::create([
+        $staff = Staff::create([
             'name' => 'Jane Cashier',
             'email' => 'jane-' . uniqid() . '@example.test',
             'password' => Hash::make('oldpassword123'),
         ]);
+        $staff->roles()->attach(\App\Models\Role::where('slug', 'cashier')->value('id'));
+
+        return $staff;
     }
 
     public function test_guest_cannot_access_admin_or_staff_profile()
@@ -48,7 +51,7 @@ class ProfileManagementTest extends TestCase
         $response->assertSee('Password & Security', false);
         $response->assertSee($admin->name);
         $response->assertSee($admin->email);
-        $response->assertSee('Super Admin');
+        $response->assertSee('Administrator');
         $response->assertViewHas('admin');
     }
 

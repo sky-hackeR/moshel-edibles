@@ -60,18 +60,24 @@
                 </ol>
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
-                <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkRecipesModal">
-                    <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
-                </button>
+                @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['bulk.recipes.download', 'bulk.recipes.upload']))
+                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkRecipesModal">
+                        <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                    </button>
+                @endif
                 <button type="button" class="btn btn-primary rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#addRecipe">
                     <i class="bx bx-plus me-1 font-size-14"></i> Add Recipe
                 </button>
-                <a href="{{ route('products') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-package me-1"></i> Manage Products
-                </a>
-                <a href="{{ route('ingredients') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
-                    <i class="bx bx-food-menu me-1"></i> Ingredients Catalog
-                </a>
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('products.manage'))
+                    <a href="{{ route('products') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-package me-1"></i> Manage Products
+                    </a>
+                @endif
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('ingredients.manage'))
+                    <a href="{{ route('ingredients') }}" class="btn btn-outline-secondary rounded-pill px-3 py-1.5 font-size-12 fw-medium">
+                        <i class="bx bx-food-menu me-1"></i> Ingredients Catalog
+                    </a>
+                @endif
             </div>
         </div>
     </div>
@@ -375,6 +381,8 @@ function addRecipeRow(containerId) {
     'accent' => '#4F46E5',
     'downloadRoute' => route('admin.excel.recipes.download'),
     'uploadRoute' => route('admin.excel.recipes.upload'),
+    'canDownload' => auth('admin')->check() || auth('staff')->user()?->hasPermission('bulk.recipes.download'),
+    'canUpload' => auth('admin')->check() || (auth('staff')->user()?->hasPermission('bulk.recipes.upload') && auth('staff')->user()?->hasPermission('bulk.recipes.preview')),
     'sheetsDesc' => [
         'Instructions & Rules' => 'How to format product recipes, yields, and ingredient ratios.',
         'Products Reference' => 'List of active products and their current recipe status.',

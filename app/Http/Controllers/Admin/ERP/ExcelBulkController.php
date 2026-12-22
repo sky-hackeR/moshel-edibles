@@ -93,6 +93,10 @@ class ExcelBulkController extends Controller
             return redirect()->route('home');
         }
 
+        if ($forbidden = $this->forbiddenForStagedDomain(request(), $staged['domain'], 'preview')) {
+            return $forbidden;
+        }
+
         $units = $staged['domain'] === 'ingredients'
             ? \App\Models\Unit::active()->orderBy('symbol')->get(['id', 'name', 'symbol'])
             : collect();
@@ -102,6 +106,7 @@ class ExcelBulkController extends Controller
             'domain'   => $staged['domain'],
             'analysis' => $staged['analysis'],
             'units'    => $units,
+            'canCommit' => $this->canUseStagedDomain(request(), $staged['domain'], 'commit'),
         ]);
     }
 
@@ -114,6 +119,10 @@ class ExcelBulkController extends Controller
         if (!$staged || !file_exists($staged['file_path'])) {
             alert()->warning('Session Expired', 'The import preview session has expired. Please upload your workbook again.')->persistent('Close');
             return redirect()->route('home');
+        }
+
+        if ($forbidden = $this->forbiddenForStagedDomain($request, $staged['domain'], 'preview')) {
+            return $forbidden;
         }
 
         $domain   = $staged['domain'];
@@ -214,6 +223,10 @@ class ExcelBulkController extends Controller
     public function cancel($token)
     {
         $staged = Cache::get('excel_staging_' . $token);
+        if ($staged && ($forbidden = $this->forbiddenForStagedDomain(request(), $staged['domain'], 'preview'))) {
+            return $forbidden;
+        }
+
         if ($staged) {
             @unlink($staged['file_path']);
             Cache::forget('excel_staging_' . $token);
@@ -228,10 +241,21 @@ class ExcelBulkController extends Controller
      */
     public function commit(Request $request, $token)
     {
+        $lock = Cache::lock('excel-import-commit:' . $token, 600);
+        if (!$lock->get()) {
+            alert()->warning('Import In Progress', 'This workbook is already being committed. Please wait for it to finish.')->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
+        }
+
+        try {
         $staged = Cache::get('excel_staging_' . $token);
         if (!$staged || !file_exists($staged['file_path'])) {
             alert()->error('Session Expired', 'This upload session has already been committed or expired.')->persistent('Close');
             return redirect()->route('home');
+        }
+
+        if ($forbidden = $this->forbiddenForStagedDomain($request, $staged['domain'], 'commit')) {
+            return $forbidden;
         }
 
         $domain   = $staged['domain'];
@@ -309,6 +333,9 @@ class ExcelBulkController extends Controller
         }
 
         return $this->redirectToDomainIndex($domain);
+        } finally {
+            $lock->release();
+        }
     }
 
     protected function redirectToDomainIndex(string $domain)
@@ -324,6 +351,44 @@ class ExcelBulkController extends Controller
 
         $route = $routes[$domain] ?? 'home';
         return redirect()->route($route);
+    }
+
+    /**
+     * Preview tokens are shared route shapes, so the permission check must use
+     * the staged workbook's domain rather than only the URL. This prevents a
+     * staff member who can upload one workbook type from opening or committing
+     * someone else's type by guessing a token.
+     */
+    private function forbiddenForStagedDomain(Request $request, string $domain, string $ability)
+    {
+        if ($this->canUseStagedDomain($request, $domain, $ability)) {
+            return null;
+        }
+
+        $staff = $request->user('staff');
+        $permissionDomain = $this->bulkPermissionDomain($domain);
+
+        return response()->view('staff.errors.forbidden', [
+            'staff' => $staff,
+            'requiredPermissions' => ["bulk.{$permissionDomain}.{$ability}"],
+        ], 403);
+    }
+
+    private function canUseStagedDomain(Request $request, string $domain, string $ability): bool
+    {
+        if ($request->user('admin')) {
+            return true;
+        }
+
+        return (bool) ($request->user('staff')?->hasPermission('bulk.' . $this->bulkPermissionDomain($domain) . '.' . $ability));
+    }
+
+    private function bulkPermissionDomain(string $domain): string
+    {
+        return [
+            'stockIn' => 'stock-in',
+            'openingStock' => 'opening-stock',
+        ][$domain] ?? $domain;
     }
 
     // ==========================================

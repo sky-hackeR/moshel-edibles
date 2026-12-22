@@ -11,6 +11,7 @@
         'customers'    => 'Customer Accounts',
     ];
     $domainTitle = $domainTitles[$domain] ?? ucfirst($domain);
+    $canCommit = $canCommit ?? true;
 
     $summary = array_merge([
         'total'           => 0,
@@ -214,9 +215,9 @@
     @include('admin.erp.excel.partials.edit-row-modal')
 @endif
 
-@if($deleteEligibleCount > 0 && $blockingErrorCount === 0)
+@if($canCommit && $deleteEligibleCount > 0 && $blockingErrorCount === 0)
     @include('admin.erp.excel.partials.delete-confirm-modal')
-@elseif($blockingErrorCount === 0 && $actionableCount > 0)
+@elseif($canCommit && $blockingErrorCount === 0 && $actionableCount > 0)
     @include('admin.erp.excel.partials.commit-confirm-modal')
 @endif
 @endsection
