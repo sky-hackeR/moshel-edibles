@@ -29,11 +29,15 @@ class Kernel extends ConsoleKernel
         // Daily Business & Performance Report at 10:00 PM (22:00)
         $schedule->command('report:daily')
             ->dailyAt('22:00')
+            ->withoutOverlapping()
+            ->onOneServer()
             ->timezone($timezone);
 
         // Daily Morning Inventory Level Scan at 8:00 AM
         $schedule->command('inventory:check')
             ->dailyAt('08:00')
+            ->withoutOverlapping()
+            ->onOneServer()
             ->timezone($timezone);
     }
 

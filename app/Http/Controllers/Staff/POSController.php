@@ -19,6 +19,8 @@ use App\Models\Admin;
 
 // Mailables
 use App\Mail\POS\SaleRecorded;
+use App\Services\Idempotency\IdempotencyService;
+use App\Services\POS\PosSaleService;
 
 class POSController extends Controller
 {
@@ -32,57 +34,27 @@ class POSController extends Controller
         return view('staff.sales.pos', ['products' => $products]);
     }
 
-    public function processSale(Request $request) {
+    public function processSale(Request $request, PosSaleService $posSales, IdempotencyService $idempotency) {
+        if (!$request->header('Idempotency-Key') && !$request->filled('idempotency_key')) {
+            $request->merge(['idempotency_key' => (string) Str::uuid()]);
+        }
         $validator = Validator::make($request->all(), [
             'payment_method' => 'required|string',
             'cart_items'     => 'required|array|min:1',
-            'payable_amount' => 'required|numeric|min:0',
-            'total_amount'   => 'required|numeric',
+            'cart_items.*.product_id' => 'required|integer|distinct',
+            'cart_items.*.quantity' => 'required|numeric|min:0.01',
         ]);
 
         if ($validator->fails()) {
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
-        DB::beginTransaction();
         try {
             $user = Auth::guard('staff')->user();
-
-            $sale = Sale::create([
-                'reference_no'    => 'REC-' . strtoupper(Str::random(8)),
-                'user_id'         => $user->id,
-                'user_type'       => 'staff',
-                'total_amount'    => $request->total_amount,
-                'discount_amount' => $request->discount_amount ?? 0,
-                'payable_amount'  => $request->payable_amount,
-                'payment_method'  => $request->payment_method,
-                'order_status'    => 'completed',
-                'payment_status'  => 'paid',
-                'paid_at'         => now(),
-                'notes'           => $request->notes,
-            ]);
-
-            foreach ($request->cart_items as $item) {
-                $product = Product::findOrFail($item['product_id']);
-                
-                if($product->stock_on_hand < $item['quantity']) {
-                    throw new \Exception("Insufficient stock for " . $product->name);
-                }
-
-                $product->reduceStock($item['quantity']);
-
-                SaleItem::create([
-                    'sale_id'    => $sale->id,
-                    'product_id' => $product->id,
-                    'quantity'   => $item['quantity'],
-                    'unit_price' => $item['price'],
-                    'subtotal'   => $item['quantity'] * $item['price'],
-                ]);
+            [$sale, $replayed] = $posSales->process($request, $user, 'staff', $idempotency);
+            if (!$replayed) {
+                $this->notifySale($sale, $user);
             }
-
-            DB::commit();
-
-            $this->notifySale($sale, $user);
 
             return response()->json([
                 'success' => true, 
@@ -100,8 +72,9 @@ class POSController extends Controller
                 ]
             ]);
 
-        } catch (\Exception $e) {
-            DB::rollback();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
             Log::error("Staff POS Error: " . $e->getMessage());
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }

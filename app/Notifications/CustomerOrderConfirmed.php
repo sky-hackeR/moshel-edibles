@@ -4,9 +4,12 @@ namespace App\Notifications;
 
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use App\Notifications\Concerns\QueuesOutboundMail;
 
-class CustomerOrderConfirmed extends Notification
+class CustomerOrderConfirmed extends Notification implements ShouldQueue
 {
+    use QueuesOutboundMail;
 
     public $sale;
 

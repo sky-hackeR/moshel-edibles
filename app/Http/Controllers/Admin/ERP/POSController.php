@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin\ERP;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -15,12 +14,14 @@ use Illuminate\Support\Facades\Mail;
 // Models
 use App\Models\Product;
 use App\Models\Sale;
-use App\Models\SaleItem;
 use App\Models\Admin;
 
 // Mailables
 use App\Mail\POS\SaleRecorded;
 use App\Mail\POS\SaleVoided;
+use App\Services\Idempotency\IdempotencyService;
+use App\Services\POS\PosSaleService;
+use App\Services\Sales\SaleVoidService;
 
 class POSController extends Controller
 {
@@ -34,12 +35,15 @@ class POSController extends Controller
         ]);
     }
 
-    public function processSale(Request $request){
+    public function processSale(Request $request, PosSaleService $posSales, IdempotencyService $idempotency){
+        if (!$request->header('Idempotency-Key') && !$request->filled('idempotency_key')) {
+            $request->merge(['idempotency_key' => (string) Str::uuid()]);
+        }
         $validator = Validator::make($request->all(), [
             'payment_method' => 'required|string',
             'cart_items' => 'required|array|min:1',
-            'payable_amount' => 'required|numeric|min:0',
-            'total_amount' => 'required|numeric',
+            'cart_items.*.product_id' => 'required|integer|distinct',
+            'cart_items.*.quantity' => 'required|numeric|min:0.01',
         ]);
 
         if ($validator->fails()) {
@@ -49,48 +53,18 @@ class POSController extends Controller
             ], 422);
         }
 
-        DB::beginTransaction();
         try {
             if (Auth::guard('admin')->check()) {
                 $user = Auth::guard('admin')->user();
-                $userId = $user->id;
                 $userType = 'admin';
             } else {
                 $user = Auth::guard('staff')->user();
-                $userId = $user->id;
                 $userType = 'staff';
             }
-
-            $sale = Sale::create([
-                'reference_no'    => 'REC-' . strtoupper(Str::random(8)),
-                'user_id'         => $userId,
-                'user_type'       => $userType,
-                'total_amount'    => $request->total_amount,
-                'discount_amount' => $request->discount_amount ?? 0,
-                'payable_amount'  => $request->payable_amount,
-                'payment_method'  => $request->payment_method,
-                'order_status'    => 'completed',
-                'payment_status'  => 'paid',
-                'paid_at'         => now(),
-                'notes'           => $request->notes,
-            ]);
-
-            foreach ($request->cart_items as $item) {
-                $product = Product::findOrFail($item['product_id']);
-                $product->reduceStock($item['quantity']);
-
-                SaleItem::create([
-                    'sale_id'    => $sale->id,
-                    'product_id' => $product->id,
-                    'quantity'   => $item['quantity'],
-                    'unit_price' => $item['price'],
-                    'subtotal'   => $item['quantity'] * $item['price'],
-                ]);
+            [$sale, $replayed] = $posSales->process($request, $user, $userType, $idempotency);
+            if (!$replayed) {
+                $this->notifySale($sale, $user);
             }
-
-            DB::commit();
-
-            $this->notifySale($sale, $user);
 
             return response()->json([
                 'success' => true,
@@ -108,8 +82,9 @@ class POSController extends Controller
                 ]
             ]);
 
-        } catch (\Exception $e) {
-            DB::rollback();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
             Log::error("POS Error: " . $e->getMessage());
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }
@@ -180,7 +155,7 @@ class POSController extends Controller
      * Delete a Sale Record (Voiding)
      * Route: POST /admin/sales/void
      */
-    public function voidSale(\Illuminate\Http\Request $request) 
+    public function voidSale(Request $request, SaleVoidService $saleVoids)
     {
         $validator = Validator::make($request->all(), [
             'sale_id' => 'required',
@@ -204,26 +179,8 @@ class POSController extends Controller
         $amt    = $sale->payable_amount;
         $reason = $request->reason;
 
-        \DB::beginTransaction();
         try {
-            $items = \DB::table('sale_items')
-                ->where('sale_id', $sale->id)
-                ->whereNull('deleted_at')
-                ->get();
-
-            foreach ($items as $item) {
-                \DB::table('products')
-                    ->where('id', $item->product_id)
-                    ->increment('stock_on_hand', $item->quantity);
-            }
-
-            \DB::table('sale_items')
-                ->where('sale_id', $sale->id)
-                ->update(['deleted_at' => now()]);
-
-            $sale->delete();
-
-            \DB::commit();
+            $saleVoids->void((int) $request->sale_id);
 
             if (method_exists($this, 'notifyVoid')) {
                 $this->notifyVoid($ref, $amt, $user, $reason);
@@ -231,8 +188,7 @@ class POSController extends Controller
 
             alert()->success('Voided Successfully', 'Transaction has been voided and stock restored.')->persistent('Close');
 
-        } catch (\Exception $e) {
-            \DB::rollback();
+        } catch (\Throwable $e) {
             \Log::error("Void Sale Failed for Ref " . $ref . ": " . $e->getMessage());
 
             alert()->error('Error', 'Could not void transaction: ' . $e->getMessage())->persistent('Close');

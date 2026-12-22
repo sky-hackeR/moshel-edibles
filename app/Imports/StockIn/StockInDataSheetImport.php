@@ -128,7 +128,7 @@ class StockInDataSheetImport implements ToCollection, WithHeadingRow, WithValida
 
                 $this->vouchersCreated++;
 
-                foreach ($group['items'] as $itemData) {
+                foreach (collect($group['items'])->sortBy(fn ($item) => $item['ingredient']->id) as $itemData) {
                     $ingredient = $itemData['ingredient'];
                     $unit       = $itemData['unit'];
                     $qty        = $itemData['quantity'];

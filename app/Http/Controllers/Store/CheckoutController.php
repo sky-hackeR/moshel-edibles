@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
 use App\Mail\Store\OrderReceived;
+use App\Jobs\DispatchOutboxMessage;
+use App\Models\OutboxMessage;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Notifications\CustomerPaymentFailed;
 use App\Notifications\CustomerOrderConfirmed;
 use App\Services\Paystack\PaystackService;
 use App\Services\Store\CartService;
+use App\Services\Idempotency\IdempotencyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -60,7 +63,7 @@ class CheckoutController extends Controller
         ]);
     }
 
-    public function initialize(Request $request, CartService $cart, PaystackService $paystack)
+    public function initialize(Request $request, CartService $cart, PaystackService $paystack, IdempotencyService $idempotency)
     {
         $data = $request->validate([
             'delivery_address' => 'required|string|max:1000',
@@ -72,6 +75,22 @@ class CheckoutController extends Controller
         $subtotal = round((float) $items->sum('subtotal'), 2);
         $shippingFee = (float) config('services.store.shipping_fee', 0);
         $total = round($subtotal + $shippingFee, 2);
+
+        // The storefront form supplies this value. Keep non-browser integrations and
+        // older clients compatible while still making normal browser retries safe.
+        if (!$request->header('Idempotency-Key') && !$request->filled('idempotency_key')) {
+            $request->merge(['idempotency_key' => (string) Str::uuid()]);
+        }
+
+        $idempotencyRecord = $idempotency->claim($request, 'checkout:customer:' . auth('customer')->id());
+        if ($idempotencyRecord->status === 'completed') {
+            $previous = $idempotencyRecord->response ?? [];
+            if (!empty($previous['authorization_url'])) {
+                return redirect()->away($previous['authorization_url']);
+            }
+
+            return redirect()->route('store.checkout.failed', $previous['reference'] ?? '');
+        }
 
         $customer = auth('customer')->user();
         if ($customer) {
@@ -123,6 +142,10 @@ class CheckoutController extends Controller
                 route('store.checkout.callback')
             );
             $sale->update(['paystack_reference' => $payment['reference'] ?? $sale->reference_no]);
+            $idempotency->complete($idempotencyRecord, $sale->id, [
+                'reference' => $sale->reference_no,
+                'authorization_url' => $payment['authorization_url'],
+            ]);
             return redirect()->away($payment['authorization_url']);
         } catch (\Throwable $exception) {
             report($exception);
@@ -130,6 +153,7 @@ class CheckoutController extends Controller
             $this->notifySafely(function () use ($sale) {
                 $this->notifyCustomer($sale, new CustomerPaymentFailed($sale));
             });
+            $idempotency->complete($idempotencyRecord, $sale->id, ['reference' => $sale->reference_no]);
             return redirect()->route('store.checkout')->with('error', 'Payment could not be started. Please try again.');
         }
     }
@@ -246,7 +270,8 @@ class CheckoutController extends Controller
             $gatewayAmount = false;
         }
         $gatewayCurrency = strtoupper((string) ($payment['currency'] ?? ''));
-        $result = DB::transaction(function () use ($sale, $verifiedReference, $gatewayAmount, $gatewayCurrency) {
+        $adminEmail = config('services.paystack.admin_email', config('mail.contacts.order', config('mail.from.address')));
+        $result = DB::transaction(function () use ($sale, $verifiedReference, $gatewayAmount, $gatewayCurrency, $adminEmail) {
             $lockedSale = Sale::with('items')->lockForUpdate()->findOrFail($sale->id);
             if (in_array($lockedSale->payment_status, ['paid', 'review'], true)) {
                 return [
@@ -269,7 +294,7 @@ class CheckoutController extends Controller
             $stockAvailable = $paymentMatchesOrder;
 
             if ($stockAvailable && !$inventoryAlreadyDeducted) {
-                foreach ($lockedSale->items as $item) {
+                foreach ($lockedSale->items->sortBy('product_id') as $item) {
                     $product = $item->product()->lockForUpdate()->first();
                     if (!$product || !$product->is_active || $product->stock_on_hand < $item->quantity) {
                         $stockAvailable = false;
@@ -302,23 +327,34 @@ class CheckoutController extends Controller
                 'paystack_currency' => $gatewayCurrency ?: null,
             ]);
 
+            $outboxIds = [];
+            $customerOutbox = OutboxMessage::firstOrCreate([
+                'deduplication_key' => "sale:{$lockedSale->id}:customer-order-confirmed",
+            ], [
+                'type' => 'customer.order-confirmed',
+                'payload' => ['sale_id' => $lockedSale->id],
+            ]);
+            $outboxIds[] = $customerOutbox->id;
+            if ($adminEmail) {
+                $adminOutbox = OutboxMessage::firstOrCreate([
+                    'deduplication_key' => "sale:{$lockedSale->id}:admin-order-received",
+                ], [
+                    'type' => 'admin.order-received',
+                    'payload' => ['sale_id' => $lockedSale->id, 'email' => $adminEmail],
+                ]);
+                $outboxIds[] = $adminOutbox->id;
+            }
+
             return [
                 'outcome' => $requiresReview ? 'review' : 'paid',
                 'newly_processed' => true,
+                'outbox_ids' => $outboxIds,
             ];
         });
 
         if ($result['newly_processed']) {
-            $sale->refresh()->load('customer', 'items.product');
-            $this->notifySafely(function () use ($sale) {
-                $this->notifyCustomer($sale, new CustomerOrderConfirmed($sale));
-            });
-
-            $adminEmail = config('services.paystack.admin_email', config('mail.contacts.order', config('mail.from.address')));
-            if ($adminEmail) {
-                $this->notifySafely(function () use ($adminEmail, $sale) {
-                    Mail::mailer('order')->to($adminEmail)->send(new OrderReceived($sale));
-                });
+            foreach ($result['outbox_ids'] ?? [] as $outboxId) {
+                DispatchOutboxMessage::dispatch($outboxId)->onQueue('mail');
             }
         }
 
