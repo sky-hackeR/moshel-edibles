@@ -18,7 +18,7 @@ class RecipeProductsLookupSheet implements WithTitle, WithStyles
     public function styles(Worksheet $sheet)
     {
         ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE PRODUCTS REFERENCE', 'Copy exact product names into Data Entry');
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE PRODUCTS REFERENCE', 'Each active product has its own recipe worksheet');
 
         $headers = [
             'Ref',

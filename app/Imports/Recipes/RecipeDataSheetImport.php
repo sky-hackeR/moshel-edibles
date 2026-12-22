@@ -10,10 +10,8 @@ use App\Services\Excel\RecipeWorkbookValidator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Maatwebsite\Excel\Concerns\ToCollection;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
 
-class RecipeDataSheetImport implements ToCollection, WithHeadingRow
+class RecipeDataSheetImport
 {
     public int $recipesCreated = 0;
     public int $recipesUpdated = 0;
@@ -21,7 +19,7 @@ class RecipeDataSheetImport implements ToCollection, WithHeadingRow
     public int $recipesUnchanged = 0;
     public int $itemsConfigured = 0;
 
-    public function collection(Collection $rows)
+    public function apply(Collection $rows): void
     {
         $inspection = app(RecipeWorkbookValidator::class)->inspect($rows->values());
 
@@ -99,6 +97,12 @@ class RecipeDataSheetImport implements ToCollection, WithHeadingRow
                 }
             }
         });
+    }
+
+    // Retained for callers that still provide a parsed legacy Data Entry sheet.
+    public function collection(Collection $rows): void
+    {
+        $this->apply($rows);
     }
 
     private function assertRecipeStateStillMatchesAction(string $action, ?Recipe $recipe, string $productName): void

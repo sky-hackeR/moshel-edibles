@@ -2,7 +2,7 @@
     <div class="card-header bg-white py-3 px-4 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div>
             <h6 class="fw-bold mb-0 font-size-14 text-dark"><i class="bx bx-book-open me-1 text-primary"></i> Product Formula Groups</h6>
-            <p class="text-muted font-size-11 mb-0">Each card is one product recipe, even when its Excel lines were sorted or placed apart.</p>
+            <p class="text-muted font-size-11 mb-0">Each card represents one dedicated product worksheet and its complete formula.</p>
         </div>
         <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill font-size-11 px-3 py-1">
             {{ count($items) }} {{ \Illuminate\Support\Str::plural('product formula', count($items)) }} detected
@@ -27,7 +27,7 @@
 
                         <div class="d-flex flex-wrap gap-1 mb-3">
                             @foreach($item['excel_rows'] ?? [] as $row)
-                                <span class="badge bg-light text-muted border font-size-10">Excel row {{ $row }}</span>
+                                <span class="badge bg-light text-muted border font-size-10">Workbook line {{ $row }}</span>
                             @endforeach
                         </div>
 

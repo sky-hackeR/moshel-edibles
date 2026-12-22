@@ -39,6 +39,7 @@ class RecipeWorkbookValidator
             ->where('use_for_recipe', true)
             ->get()
             ->keyBy(fn ($unit) => strtolower(trim($unit->unit_type)) . '|' . strtolower(trim($unit->symbol)));
+        $unitsById = Unit::withTrashed()->get()->keyBy('id');
 
         $recipesByProduct = Recipe::withTrashed()
             ->with(['items.ingredient', 'items.unit'])
@@ -49,7 +50,7 @@ class RecipeWorkbookValidator
 
         foreach ($rows->values() as $index => $row) {
             $row = is_array($row) ? $row : $row->all();
-            $excelRow = (int) ($row['_excel_row'] ?? ($index + 2));
+            $excelRow = $row['_excel_ref'] ?? $row['_excel_row'] ?? ($index + 2);
 
             $action = strtoupper($this->value($row, 'recipe_action'));
             $productName = $this->value($row, 'product_name');
@@ -57,11 +58,12 @@ class RecipeWorkbookValidator
             $recipeName = $this->value($row, 'recipe_name');
             $ingredientName = $this->value($row, 'ingredient_name');
             $ingredientId = $this->positiveInteger($row['ingredient_internal_id'] ?? null);
+            $unitId = $this->positiveInteger($row['recipe_unit_internal_id'] ?? null);
             $unitSymbol = $this->value($row, 'recipe_unit');
             $rawQuantity = str_replace(',', '', $this->value($row, 'quantity'));
             $notes = $this->value($row, 'recipe_notes');
 
-            if ($this->isBlankRow($action, $productName, $productId, $recipeName, $ingredientName, $ingredientId, $unitSymbol, $rawQuantity, $notes)) {
+            if ($this->isBlankRow($action, $recipeName, $ingredientName, $ingredientId, $unitSymbol, $rawQuantity, $notes)) {
                 continue;
             }
 
@@ -103,7 +105,7 @@ class RecipeWorkbookValidator
             $ingredient = $ingredientId ? $ingredients->get($ingredientId) : $ingredientsByName->get($this->normalise($ingredientName));
             if (!$ingredient) {
                 $reference = $ingredientId ? "Internal ID #{$ingredientId}" : "'{$ingredientName}'";
-                $this->addIssue($group, $excelRow, "Active ingredient {$reference} was not found.");
+                $this->addIssue($group, $excelRow, "Approved ingredient {$reference} was not found. Add it through Ingredients first, then download a fresh recipe workbook.");
             } elseif ($ingredientName === '') {
                 $this->addIssue($group, $excelRow, 'Ingredient Name is required, even when the hidden Internal ID is present.');
             } elseif ($this->normalise($ingredient->name) !== $this->normalise($ingredientName)) {
@@ -114,7 +116,7 @@ class RecipeWorkbookValidator
             if ($unitSymbol === '') {
                 $this->addIssue($group, $excelRow, 'Recipe Unit is required.');
             } elseif ($ingredient?->baseUnit) {
-                $unit = $recipeUnits->get(strtolower($ingredient->baseUnit->unit_type) . '|' . strtolower($unitSymbol));
+                $unit = $this->resolveUnit($group, $ingredient, $unitId, $unitSymbol, $recipeUnits, $unitsById);
                 if (!$unit) {
                     $baseType = $ingredient->baseUnit->unit_type;
                     $this->addIssue($group, $excelRow, "Recipe Unit '{$unitSymbol}' is not an active recipe unit compatible with {$ingredient->name}'s {$baseType} base unit.");
@@ -136,7 +138,7 @@ class RecipeWorkbookValidator
                     'ingredient' => $ingredient,
                     'unit' => $unit,
                     'quantity' => round((float) $rawQuantity, 3),
-                    'base_quantity' => $unit->toBase((float) $rawQuantity),
+                    'base_quantity' => $this->baseQuantity($group, $ingredient->id, $unit->id, (float) $rawQuantity, $unit),
                 ];
             }
             unset($group);
@@ -294,7 +296,62 @@ class RecipeWorkbookValidator
         return $existing === $proposed;
     }
 
-    private function addIssue(array &$group, int $row, string $message): void
+    /**
+     * A current formula can contain a historical unit that was allowed before
+     * unit-type enforcement. Keep that exact saved unit usable for that exact
+     * ingredient, so a downloaded workbook always round-trips. Newly selected
+     * units still have to be active recipe units of the base-unit type.
+     */
+    private function resolveUnit(array $group, Ingredient $ingredient, ?int $unitId, string $unitSymbol, Collection $recipeUnits, Collection $unitsById): ?Unit
+    {
+        $symbol = strtolower(trim($unitSymbol));
+        $declaredUnit = $unitId ? $unitsById->get($unitId) : null;
+
+        if ($declaredUnit && strtolower(trim($declaredUnit->symbol)) === $symbol
+            && $this->isExistingUnitForIngredient($group, $ingredient->id, $declaredUnit->id)) {
+            return $declaredUnit;
+        }
+
+        $compatibleUnit = $recipeUnits->get(
+            strtolower(trim($ingredient->baseUnit->unit_type)) . '|' . $symbol
+        );
+        if ($compatibleUnit) {
+            return $compatibleUnit;
+        }
+
+        // Legacy Data Entry workbooks did not include a unit ID. Resolve the
+        // current saved unit by its displayed symbol when it is unambiguous.
+        $legacyItem = collect($group['existing_recipe']?->items ?? [])
+            ->first(function ($item) use ($ingredient, $symbol, $unitsById) {
+                $unit = $unitsById->get($item->unit_id);
+
+                return $item->ingredient_id === $ingredient->id
+                    && $unit
+                    && strtolower(trim($unit->symbol)) === $symbol;
+            });
+
+        return $legacyItem ? $unitsById->get($legacyItem->unit_id) : null;
+    }
+
+    private function isExistingUnitForIngredient(array $group, int $ingredientId, int $unitId): bool
+    {
+        return collect($group['existing_recipe']?->items ?? [])
+            ->contains(fn ($item) => $item->ingredient_id === $ingredientId && $item->unit_id === $unitId);
+    }
+
+    private function baseQuantity(array $group, int $ingredientId, int $unitId, float $quantity, Unit $unit): float
+    {
+        $existingItem = collect($group['existing_recipe']?->items ?? [])
+            ->first(fn ($item) => $item->ingredient_id === $ingredientId
+                && $item->unit_id === $unitId
+                && $this->quantitySignature($item->quantity) === $this->quantitySignature($quantity));
+
+        return $existingItem
+            ? (float) $existingItem->base_quantity
+            : $unit->toBase($quantity);
+    }
+
+    private function addIssue(array &$group, $row, string $message): void
     {
         $key = $row . '|' . $message;
         if (isset($group['issue_keys'][$key])) {

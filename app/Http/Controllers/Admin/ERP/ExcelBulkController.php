@@ -282,7 +282,7 @@ class ExcelBulkController extends Controller
             switch ($domain) {
                 case 'recipes':
                     $import = new RecipeWorkbookImport();
-                    Excel::import($import, $filePath);
+                    $import->importFile($filePath);
                     break;
                 case 'ingredients':
                     $import = new IngredientWorkbookImport();

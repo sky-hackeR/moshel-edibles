@@ -20,7 +20,9 @@ class BulkImportDiffService
 {
     public function analyze(string $domain, string $filePath, string $originalFilename): array
     {
-        $rows = $this->readDataEntrySheet($filePath, $domain);
+        $rows = $domain === 'recipes'
+            ? app(RecipeWorkbookReader::class)->read($filePath)
+            : $this->readDataEntrySheet($filePath, $domain);
 
         $method = 'analyze' . ucfirst($domain);
         if (method_exists($this, $method)) {
@@ -265,7 +267,7 @@ class BulkImportDiffService
                 'identifier' => $identifier,
                 'action' => $operation,
                 'diffs' => $diffs,
-                'details' => count($lineItems) . ' ingredient line(s) across workbook rows ' . implode(', ', $excelRows) . '.',
+                'details' => count($lineItems) . ' ingredient line(s) from workbook line(s) ' . implode(', ', $excelRows) . '.',
                 'error' => null,
                 'recipe_name' => $group['recipe_name'],
                 'recipe_action' => $group['action'],

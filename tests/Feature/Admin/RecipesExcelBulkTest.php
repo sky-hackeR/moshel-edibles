@@ -119,7 +119,7 @@ class RecipesExcelBulkTest extends TestCase
         return [$action, $product->name, $recipeName, $ingredient->name, $unit->symbol, $quantity, $note, '', '', $product->id, $ingredient->id];
     }
 
-    public function test_recipe_workbook_has_grouped_formula_controls_and_protected_internal_references(): void
+    public function test_recipe_workbook_has_one_protected_formula_sheet_per_product(): void
     {
         $gram = $this->unit('Gram', 'g');
         $product = $this->product('Chocolate Cake');
@@ -133,19 +133,105 @@ class RecipesExcelBulkTest extends TestCase
         $spreadsheet = IOFactory::load($path);
         @unlink($path);
 
-        $this->assertSame(['Instructions & Rules', 'Products Reference', 'Ingredients Reference', 'Data Entry'], $spreadsheet->getSheetNames());
-        $sheet = $spreadsheet->getSheetByName('Data Entry');
-        $this->assertSame('Recipe Action', $sheet->getCell('A1')->getValue());
-        $this->assertSame('Product Internal ID', $sheet->getCell('J1')->getValue());
-        $this->assertSame('Ingredient Internal ID', $sheet->getCell('K1')->getValue());
-        $this->assertSame('KEEP', $sheet->getCell('A2')->getValue());
-        $this->assertSame($product->id, $sheet->getCell('J2')->getValue());
-        $this->assertFalse($sheet->getColumnDimension('J')->getVisible());
-        $this->assertFalse($sheet->getColumnDimension('K')->getVisible());
-        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('A2')->getDataValidation()->getFormula1());
+        $this->assertSame(['Instructions & Rules', 'Products Reference', 'Ingredients Reference', 'Chocolate Cake'], $spreadsheet->getSheetNames());
+        $sheet = $spreadsheet->getSheetByName('Chocolate Cake');
+        $this->assertSame('Ingredient Name', $sheet->getCell('A7')->getValue());
+        $this->assertSame('Product Internal ID', $sheet->getCell('H7')->getValue());
+        $this->assertSame('Chocolate Cake', $sheet->getCell('B2')->getValue());
+        $this->assertSame('Chocolate Cake Standard', $sheet->getCell('B3')->getValue());
+        $this->assertSame('KEEP', $sheet->getCell('D3')->getValue());
+        $this->assertSame($product->id, $sheet->getCell('H8')->getValue());
+        $this->assertFalse($sheet->getColumnDimension('F')->getVisible());
+        $this->assertFalse($sheet->getColumnDimension('G')->getVisible());
+        $this->assertFalse($sheet->getColumnDimension('H')->getVisible());
+        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('D3')->getDataValidation()->getFormula1());
         $this->assertTrue((bool) $sheet->getProtection()->getSheet());
-        $this->assertSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('B2')->getProtection()->getLocked());
-        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('J2')->getProtection()->getLocked());
+        $this->assertSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('B3')->getProtection()->getLocked());
+        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('H8')->getProtection()->getLocked());
+    }
+
+    public function test_product_formula_tabs_keep_products_visually_separate(): void
+    {
+        $gram = $this->unit('Gram', 'g');
+        $bread = $this->product('Bread');
+        $sausageRoll = $this->product('Sausage Roll');
+        $flour = $this->ingredient('Bread Flour', $gram);
+        $sausage = $this->ingredient('Sausage Filling', $gram);
+        $breadRecipe = Recipe::create(['product_id' => $bread->id, 'name' => 'Bread Standard', 'is_active' => true]);
+        $sausageRecipe = Recipe::create(['product_id' => $sausageRoll->id, 'name' => 'Sausage Roll Standard', 'is_active' => true]);
+        RecipeItem::create(['recipe_id' => $breadRecipe->id, 'ingredient_id' => $flour->id, 'unit_id' => $gram->id, 'quantity' => 500, 'base_quantity' => 500]);
+        RecipeItem::create(['recipe_id' => $sausageRecipe->id, 'ingredient_id' => $sausage->id, 'unit_id' => $gram->id, 'quantity' => 120, 'base_quantity' => 120]);
+
+        $raw = Excel::raw(new RecipeWorkbookExport(), \Maatwebsite\Excel\Excel::XLSX);
+        $path = storage_path('framework/testing/recipe-tabs-' . uniqid() . '.xlsx');
+        file_put_contents($path, $raw);
+        $spreadsheet = IOFactory::load($path);
+        @unlink($path);
+
+        $this->assertNotNull($spreadsheet->getSheetByName('Bread'));
+        $this->assertNotNull($spreadsheet->getSheetByName('Sausage Roll'));
+        $this->assertSame('Bread Flour', $spreadsheet->getSheetByName('Bread')->getCell('A8')->getValue());
+        $this->assertSame('Sausage Filling', $spreadsheet->getSheetByName('Sausage Roll')->getCell('A8')->getValue());
+        $this->assertNotSame('Sausage Filling', $spreadsheet->getSheetByName('Bread')->getCell('A8')->getValue());
+    }
+
+    public function test_downloaded_formula_with_a_legacy_unit_round_trips_without_error(): void
+    {
+        $admin = $this->admin();
+        $gram = $this->unit('Gram', 'g');
+        $tablespoon = $this->unit('Tablespoon', 'tbsp', 'volume', 15);
+        $product = $this->product('Sausage Roll');
+        $ingredient = $this->ingredient('Coriander Powder', $gram);
+        $recipe = Recipe::create(['product_id' => $product->id, 'name' => 'Sausage Roll Standard', 'is_active' => true]);
+        RecipeItem::create(['recipe_id' => $recipe->id, 'ingredient_id' => $ingredient->id, 'unit_id' => $tablespoon->id, 'quantity' => 0.25, 'base_quantity' => 3.75]);
+
+        $path = storage_path('framework/testing/recipe-roundtrip-' . uniqid() . '.xlsx');
+        file_put_contents($path, Excel::raw(new RecipeWorkbookExport(), \Maatwebsite\Excel\Excel::XLSX));
+        $upload = new UploadedFile($path, 'recipes-roundtrip.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+
+        $response = $this->actingAs($admin, 'admin')->post(route('admin.excel.recipes.upload'), ['excel_file' => $upload]);
+        $response->assertRedirect();
+        $staged = Cache::get('excel_staging_' . $this->token($response));
+        $this->assertNotNull($staged);
+        $analysis = $staged['analysis'];
+        $this->assertSame(0, $analysis['summary']['error']);
+        $this->assertSame(1, $analysis['summary']['unchanged']);
+
+        $this->actingAs($admin, 'admin')->post(route('admin.excel.commit', $this->token($response)))->assertRedirect();
+        $this->assertSame($tablespoon->id, $recipe->fresh()->items->sole()->unit_id);
+        $this->assertSame(0.25, (float) $recipe->fresh()->items->sole()->quantity);
+    }
+
+    public function test_product_scoped_sheet_updates_only_its_own_complete_formula(): void
+    {
+        $admin = $this->admin();
+        $gram = $this->unit('Gram', 'g');
+        $flour = $this->ingredient('Cake Flour', $gram);
+        $sugar = $this->ingredient('Sugar', $gram);
+        $product = $this->product('Vanilla Cake');
+        $recipe = Recipe::create(['product_id' => $product->id, 'name' => 'Original Formula', 'is_active' => true]);
+        RecipeItem::create(['recipe_id' => $recipe->id, 'ingredient_id' => $flour->id, 'unit_id' => $gram->id, 'quantity' => 400, 'base_quantity' => 400]);
+
+        $path = storage_path('framework/testing/recipe-product-sheet-' . uniqid() . '.xlsx');
+        file_put_contents($path, Excel::raw(new RecipeWorkbookExport(), \Maatwebsite\Excel\Excel::XLSX));
+        $spreadsheet = IOFactory::load($path);
+        $sheet = $spreadsheet->getSheetByName('Vanilla Cake');
+        $sheet->setCellValue('B3', 'Vanilla Cake Standard');
+        $sheet->setCellValue('D3', 'UPDATE');
+        $sheet->setCellValue('A9', $sugar->name);
+        $sheet->setCellValue('B9', $gram->symbol);
+        $sheet->setCellValue('C9', 180);
+        IOFactory::createWriter($spreadsheet, 'Xlsx')->save($path);
+
+        $upload = new UploadedFile($path, 'product-scoped-recipes.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+        $response = $this->actingAs($admin, 'admin')->post(route('admin.excel.recipes.upload'), ['excel_file' => $upload]);
+        $token = $this->token($response);
+        $this->assertSame(1, Cache::get('excel_staging_' . $token)['analysis']['summary']['update']);
+
+        $this->actingAs($admin, 'admin')->post(route('admin.excel.commit', $token))->assertRedirect();
+        $recipe->refresh();
+        $this->assertSame('Vanilla Cake Standard', $recipe->name);
+        $this->assertEqualsCanonicalizing([$flour->id, $sugar->id], $recipe->items->pluck('ingredient_id')->all());
     }
 
     public function test_out_of_order_rows_are_grouped_by_product_and_committed_as_complete_formulas(): void
