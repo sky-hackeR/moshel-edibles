@@ -70,8 +70,12 @@ class RecipeWorkbookReader
         $headers = $this->headersFor($rawRows[$headerRow] ?? []);
         $productName = trim((string) ($sheet->getCell('B2')->getCalculatedValue() ?? ''));
         $recipeName = trim((string) ($sheet->getCell('B3')->getCalculatedValue() ?? ''));
-        $action = trim((string) ($sheet->getCell('D3')->getCalculatedValue() ?? ''));
-        $notes = trim((string) ($sheet->getCell('B4')->getCalculatedValue() ?? ''));
+        // The first product-scoped workbook put action/notes beside the recipe
+        // name. Keep accepting it after moving the metadata into full-width
+        // rows so existing downloads remain uploadable.
+        $isCurrentLayout = $headerRow >= 9;
+        $action = trim((string) ($sheet->getCell($isCurrentLayout ? 'B5' : 'D3')->getCalculatedValue() ?? ''));
+        $notes = trim((string) ($sheet->getCell($isCurrentLayout ? 'B6' : 'B4')->getCalculatedValue() ?? ''));
 
         $rows = [];
         foreach ($rawRows as $excelRow => $rawRow) {

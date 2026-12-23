@@ -47,25 +47,26 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
             : '';
 
         $sheet->fromArray([
-            ['Product', $this->product->name, 'Recipe State', $state],
-            ['Recipe Name', $this->recipe?->name ?? '', 'Formula Action', $defaultAction],
+            ['Product', $this->product->name],
+            ['Recipe Name', $this->recipe?->name ?? ''],
+            ['Recipe State', $state],
+            ['Formula Action', $defaultAction],
             ['Recipe Notes', $this->recipe?->note ?? ''],
         ], null, 'A2');
-        $sheet->mergeCells('B4:H4');
-        $sheet->getStyle('A2:H4')->getFont()->setName('Calibri')->setSize(10);
-        $sheet->getStyle('A2:A3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
-        $sheet->getStyle('C2:C3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
-        $sheet->getStyle('B2:B3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_DARK);
-        $sheet->getStyle('D2:D3')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_DARK);
-        $sheet->getStyle('A4')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
-        $sheet->getStyle('B2:D3')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(ExcelStyleHelper::COLOR_MUTED_BG);
-        $sheet->getStyle('B4:H4')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFFFFF');
-        $sheet->getRowDimension(4)->setRowHeight(28);
-        $sheet->getStyle('B4')->getAlignment()->setWrapText(true)->setVertical('center');
+        foreach (range(2, 6) as $metadataRow) {
+            $sheet->mergeCells("B{$metadataRow}:E{$metadataRow}");
+        }
+        $sheet->getStyle('A2:E6')->getFont()->setName('Calibri')->setSize(10);
+        $sheet->getStyle('A2:A6')->getFont()->setBold(true)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_MUTED);
+        $sheet->getStyle('B2:E6')->getFont()->setBold(false)->getColor()->setRGB(ExcelStyleHelper::COLOR_TEXT_DARK);
+        $sheet->getStyle('B2:E5')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(ExcelStyleHelper::COLOR_MUTED_BG);
+        $sheet->getStyle('B6:E6')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFFFFF');
+        $sheet->getRowDimension(6)->setRowHeight(28);
+        $sheet->getStyle('B2:B6')->getAlignment()->setWrapText(true)->setVertical('center');
 
         ExcelStyleHelper::applyNoticeBox(
             $sheet,
-            'A5:H5',
+            'A7:H7',
             'Use this sheet only for ' . $this->product->name . '. Recipes can use only ingredients already approved in Ingredients. To add an ingredient, create it there first, then download a fresh recipe workbook.',
             'warning'
         );
@@ -80,13 +81,13 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
             'Recipe Unit Internal ID',
             'Product Internal ID',
         ];
-        $sheet->fromArray($headings, null, 'A7');
-        ExcelStyleHelper::applyHeaderStyle($sheet, 'A7:H7', ExcelStyleHelper::COLOR_HEADER_BG);
+        $sheet->fromArray($headings, null, 'A9');
+        ExcelStyleHelper::applyHeaderStyle($sheet, 'A9:H9', ExcelStyleHelper::COLOR_HEADER_BG);
 
         $items = $this->recipe?->items
             ? $this->recipe->items->sortBy(fn ($item) => strtolower($item->ingredient->name ?? ''))
             : collect();
-        $row = 8;
+        $row = 10;
         foreach ($items as $item) {
             $sheet->fromArray([
                 $item->ingredient->name ?? '',
@@ -111,12 +112,12 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
             ->all();
         $unitValidationList = implode(',', $recipeUnitSymbols);
 
-        for ($currentRow = 8; $currentRow <= $templateMaxRow; $currentRow++) {
+        for ($currentRow = 10; $currentRow <= $templateMaxRow; $currentRow++) {
             if ($currentRow >= $row) {
                 $sheet->setCellValue("H{$currentRow}", $this->product->id);
             }
 
-            $formula = "=IF(AND(TRIM(A{$currentRow})=\"\",TRIM(B{$currentRow})=\"\",TRIM(C{$currentRow})=\"\"),\"\",IF(AND(F{$currentRow}<>\"\",COUNTIFS(\$F\$8:\$F\${$templateMaxRow},F{$currentRow})>1),\"Duplicate Ingredient In Formula\",\"Recipe Entry\"))";
+            $formula = "=IF(AND(TRIM(A{$currentRow})=\"\",TRIM(B{$currentRow})=\"\",TRIM(C{$currentRow})=\"\"),\"\",IF(AND(F{$currentRow}<>\"\",COUNTIFS(\$F\$10:\$F\${$templateMaxRow},F{$currentRow})>1),\"Duplicate Ingredient In Formula\",\"Recipe Entry\"))";
             $sheet->setCellValue("E{$currentRow}", $formula);
 
             $quantityValidation = $sheet->getCell("C{$currentRow}")->getDataValidation();
@@ -145,7 +146,7 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
             }
         }
 
-        $actionValidation = $sheet->getCell('D3')->getDataValidation();
+        $actionValidation = $sheet->getCell('B5')->getDataValidation();
         $actionValidation->setType(DataValidation::TYPE_LIST);
         $actionValidation->setErrorStyle(DataValidation::STYLE_STOP);
         $actionValidation->setAllowBlank(true);
@@ -158,11 +159,11 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
         $actionValidation->setError('Formula Action must be NEW, UPDATE, KEEP, or RESTORE.');
         $actionValidation->setFormula1('"NEW,UPDATE,KEEP,RESTORE"');
 
-        ExcelStyleHelper::applyDataTableStyle($sheet, 8, $templateMaxRow, 'A', 'E', false);
-        ExcelStyleHelper::applyDataTableStyle($sheet, 8, $templateMaxRow, 'F', 'H', false);
-        $sheet->getStyle("B8:B{$templateMaxRow}")->getAlignment()->setHorizontal('center');
-        ExcelStyleHelper::applyNumberFormat($sheet, "C8:C{$templateMaxRow}", 3);
-        $sheet->getStyle("D8:E{$templateMaxRow}")->applyFromArray([
+        ExcelStyleHelper::applyDataTableStyle($sheet, 10, $templateMaxRow, 'A', 'E', false);
+        ExcelStyleHelper::applyDataTableStyle($sheet, 10, $templateMaxRow, 'F', 'H', false);
+        $sheet->getStyle("B10:B{$templateMaxRow}")->getAlignment()->setHorizontal('center');
+        ExcelStyleHelper::applyNumberFormat($sheet, "C10:C{$templateMaxRow}", 3);
+        $sheet->getStyle("D10:E{$templateMaxRow}")->applyFromArray([
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => ExcelStyleHelper::COLOR_MUTED_BG]],
             'font' => ['color' => ['rgb' => ExcelStyleHelper::COLOR_TEXT_MUTED]],
         ]);
@@ -174,10 +175,10 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
         $duplicateStatus->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FEE2E2');
         $duplicateStatus->getStyle()->getFont()->getColor()->setRGB('B91C1C');
         $duplicateStatus->getStyle()->getFont()->setBold(true);
-        $sheet->getStyle("E8:E{$templateMaxRow}")->setConditionalStyles([$duplicateStatus]);
+        $sheet->getStyle("E10:E{$templateMaxRow}")->setConditionalStyles([$duplicateStatus]);
 
-        $sheet->freezePane('A8');
-        $sheet->setAutoFilter("A7:E{$templateMaxRow}");
+        $sheet->freezePane('A10');
+        $sheet->setAutoFilter("A9:E{$templateMaxRow}");
         $sheet->getColumnDimension('A')->setWidth(30);
         $sheet->getColumnDimension('B')->setWidth(16);
         $sheet->getColumnDimension('C')->setWidth(14);
@@ -188,16 +189,16 @@ class RecipeProductFormulaSheet implements WithTitle, WithStyles
         $sheet->getColumnDimension('H')->setVisible(false);
 
         $sheet->getStyle('B3')->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
-        $sheet->getStyle('D3')->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
-        $sheet->getStyle('B4')->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
-        $sheet->getStyle("A8:C{$templateMaxRow}")->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+        $sheet->getStyle('B5')->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+        $sheet->getStyle('B6')->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
+        $sheet->getStyle("A10:C{$templateMaxRow}")->getProtection()->setLocked(Protection::PROTECTION_UNPROTECTED);
         $sheet->getProtection()->setSheet(true);
         $sheet->getProtection()->setAutoFilter(true);
         $sheet->getProtection()->setSort(true);
         $sheet->getProtection()->setInsertRows(false);
         $sheet->getProtection()->setDeleteRows(false);
 
-        ExcelStyleHelper::configurePrintSetup($sheet, true, 7);
+        ExcelStyleHelper::configurePrintSetup($sheet, true, 9);
 
         return [];
     }

@@ -135,22 +135,25 @@ class RecipesExcelBulkTest extends TestCase
 
         $this->assertSame(['Instructions & Rules', 'Products Reference', 'Ingredients Reference', 'Chocolate Cake'], $spreadsheet->getSheetNames());
         $sheet = $spreadsheet->getSheetByName('Chocolate Cake');
-        $this->assertSame('Ingredient Name', $sheet->getCell('A7')->getValue());
-        $this->assertSame('Product Internal ID', $sheet->getCell('H7')->getValue());
+        $this->assertSame('Ingredient Name', $sheet->getCell('A9')->getValue());
+        $this->assertSame('Product Internal ID', $sheet->getCell('H9')->getValue());
         $this->assertSame('Chocolate Cake', $sheet->getCell('B2')->getValue());
         $this->assertSame('Chocolate Cake Standard', $sheet->getCell('B3')->getValue());
-        $this->assertSame('KEEP', $sheet->getCell('D3')->getValue());
-        foreach (['A2', 'B2', 'C2', 'D2', 'A3', 'B3', 'C3', 'D3'] as $cell) {
+        $this->assertSame('KEEP', $sheet->getCell('B5')->getValue());
+        foreach (['A2', 'A3', 'A4', 'A5'] as $cell) {
             $this->assertTrue((bool) $sheet->getStyle($cell)->getFont()->getBold(), "{$cell} should be bold for clear formula context.");
         }
-        $this->assertSame($product->id, $sheet->getCell('H8')->getValue());
+        foreach (['B2', 'B3', 'B4', 'B5'] as $cell) {
+            $this->assertFalse((bool) $sheet->getStyle($cell)->getFont()->getBold(), "{$cell} should remain regular text.");
+        }
+        $this->assertSame($product->id, $sheet->getCell('H10')->getValue());
         $this->assertFalse($sheet->getColumnDimension('F')->getVisible());
         $this->assertFalse($sheet->getColumnDimension('G')->getVisible());
         $this->assertFalse($sheet->getColumnDimension('H')->getVisible());
-        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('D3')->getDataValidation()->getFormula1());
+        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('B5')->getDataValidation()->getFormula1());
         $this->assertTrue((bool) $sheet->getProtection()->getSheet());
         $this->assertSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('B3')->getProtection()->getLocked());
-        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('H8')->getProtection()->getLocked());
+        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('H10')->getProtection()->getLocked());
     }
 
     public function test_product_formula_tabs_keep_products_visually_separate(): void
@@ -173,9 +176,9 @@ class RecipesExcelBulkTest extends TestCase
 
         $this->assertNotNull($spreadsheet->getSheetByName('Bread'));
         $this->assertNotNull($spreadsheet->getSheetByName('Sausage Roll'));
-        $this->assertSame('Bread Flour', $spreadsheet->getSheetByName('Bread')->getCell('A8')->getValue());
-        $this->assertSame('Sausage Filling', $spreadsheet->getSheetByName('Sausage Roll')->getCell('A8')->getValue());
-        $this->assertNotSame('Sausage Filling', $spreadsheet->getSheetByName('Bread')->getCell('A8')->getValue());
+        $this->assertSame('Bread Flour', $spreadsheet->getSheetByName('Bread')->getCell('A10')->getValue());
+        $this->assertSame('Sausage Filling', $spreadsheet->getSheetByName('Sausage Roll')->getCell('A10')->getValue());
+        $this->assertNotSame('Sausage Filling', $spreadsheet->getSheetByName('Bread')->getCell('A10')->getValue());
     }
 
     public function test_downloaded_formula_with_a_legacy_unit_round_trips_without_error(): void
@@ -220,10 +223,10 @@ class RecipesExcelBulkTest extends TestCase
         $spreadsheet = IOFactory::load($path);
         $sheet = $spreadsheet->getSheetByName('Vanilla Cake');
         $sheet->setCellValue('B3', 'Vanilla Cake Standard');
-        $sheet->setCellValue('D3', 'UPDATE');
-        $sheet->setCellValue('A9', $sugar->name);
-        $sheet->setCellValue('B9', $gram->symbol);
-        $sheet->setCellValue('C9', 180);
+        $sheet->setCellValue('B5', 'UPDATE');
+        $sheet->setCellValue('A11', $sugar->name);
+        $sheet->setCellValue('B11', $gram->symbol);
+        $sheet->setCellValue('C11', 180);
         IOFactory::createWriter($spreadsheet, 'Xlsx')->save($path);
 
         $upload = new UploadedFile($path, 'product-scoped-recipes.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
