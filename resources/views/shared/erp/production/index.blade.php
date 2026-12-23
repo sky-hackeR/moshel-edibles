@@ -16,6 +16,8 @@
     $historyLinkText = $isAdmin ? "View Production History &rarr;" : "View Production Log &rarr;";
 @endphp
 
+@include('shared.components.skeleton-styles')
+
 {{-- PAGE HEADER --}}
 <div class="row">
     <div class="col-12">
@@ -780,6 +782,22 @@
                 }
             }
 
+            function renderIngredientTableSkeleton() {
+                const skeletonCell = (width) => `<span class="moshel-skeleton" style="width: ${width}; height: 12px;"></span>`;
+
+                ingredientTableBody.setAttribute('aria-busy', 'true');
+                ingredientTableBody.innerHTML = [0, 1, 2, 3].map(() => `
+                    <tr class="moshel-production-skeleton-row">
+                        <td>${skeletonCell('70%')}<span class="moshel-skeleton mt-2" style="width: 42%; height: 9px;"></span></td>
+                        <td class="text-center">${skeletonCell('54%')}</td>
+                        <td class="text-center">${skeletonCell('62%')}</td>
+                        <td class="text-center">${skeletonCell('58%')}</td>
+                        <td>${skeletonCell('88%')}<span class="moshel-skeleton mt-2" style="width: 100%; height: 6px;"></span></td>
+                    </tr>
+                `).join('');
+                matrixItemsCount.textContent = 'Refreshing ingredient availability…';
+            }
+
             function renderTableRows(items, enteredQty) {
                 if (!items || items.length === 0) {
                     renderEmptyTable('No ingredients found for this recipe.');
@@ -914,7 +932,7 @@
             });
 
             // Background Live Stock Synchronization
-            async function syncLiveInventory() {
+            async function syncLiveInventory(options = {}) {
                 if (stockSyncInFlight) {
                     return;
                 }
@@ -928,6 +946,18 @@
                 btnRefreshStock.disabled = true;
                 setLiveSyncStatus('Checking Stock...');
 
+                const showSkeleton = Boolean(options.showSkeleton && productSelect.value);
+                const tableSnapshot = showSkeleton ? {
+                    html: ingredientTableBody.innerHTML,
+                    itemCount: matrixItemsCount.textContent,
+                    busy: ingredientTableBody.getAttribute('aria-busy')
+                } : null;
+
+                if (showSkeleton) {
+                    renderIngredientTableSkeleton();
+                }
+
+                let syncSucceeded = false;
                 try {
                     const response = await fetch(inventoryStatusUrl, {
                         credentials: 'same-origin',
@@ -962,10 +992,21 @@
 
                     setLiveSyncStatus('Live Stock Synced (' + (data.timestamp || 'Just now') + ')', 'success');
                     recalculateFeasibility();
+                    ingredientTableBody.removeAttribute('aria-busy');
+                    syncSucceeded = true;
                 } catch (error) {
                     console.warn('Production stock sync failed.', error);
                     setLiveSyncStatus('Stock Sync Unavailable — Try Again', 'error');
                 } finally {
+                    if (!syncSucceeded && tableSnapshot) {
+                        ingredientTableBody.innerHTML = tableSnapshot.html;
+                        matrixItemsCount.textContent = tableSnapshot.itemCount;
+                        if (tableSnapshot.busy === null) {
+                            ingredientTableBody.removeAttribute('aria-busy');
+                        } else {
+                            ingredientTableBody.setAttribute('aria-busy', tableSnapshot.busy);
+                        }
+                    }
                     stockSyncInFlight = false;
                     btnRefreshStock.disabled = false;
                 }
@@ -973,7 +1014,7 @@
 
             btnRefreshStock.addEventListener('click', function(e) {
                 e.preventDefault();
-                syncLiveInventory();
+                syncLiveInventory({ showSkeleton: true });
             });
 
             // Auto-polling every 30 seconds to keep pantry stock 100% live

@@ -48,6 +48,8 @@ class ProductionFeasibilityTest extends TestCase
         $response->assertSee('Production Feasibility Engine');
         $response->assertSee('Live Pantry Audit');
         $response->assertSee('data-inventory-status-url="' . route('admin.production.inventoryStatus', [], false) . '"', false);
+        $response->assertSee('renderIngredientTableSkeleton', false);
+        $response->assertSee('syncLiveInventory({ showSkeleton: true });', false);
         $response->assertViewHas('productionMatrix');
     }
 

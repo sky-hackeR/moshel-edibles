@@ -53,6 +53,8 @@ class ProductManagementTest extends TestCase
         $response->assertSee('Product Management');
         $response->assertSee('Commercial Products Directory');
         $response->assertSee('Cataloged Products');
+        $response->assertSee('data-excel-upload-form');
+        $response->assertSee('data-excel-analysis-skeleton');
         $response->assertSee('Stock on Hand');
         $response->assertSee('Retail Valuation');
         $response->assertSee('Recipe Formulations');

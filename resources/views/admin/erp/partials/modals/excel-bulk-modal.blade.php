@@ -18,9 +18,11 @@
     $canUpload   = $canUpload ?? true;
 @endphp
 
+@include('shared.components.skeleton-styles')
+
 <div class="modal fade excel-bulk-modal" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true" style="--bulk-accent: {{ $modalAccent }};">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content shadow-lg">
+        <div class="modal-content shadow-lg position-relative">
             <div class="excel-bulk-modal-header d-flex align-items-center justify-content-between">
                 <div class="d-flex align-items-center gap-3">
                     <div class="excel-bulk-icon-badge">
@@ -101,7 +103,7 @@
                         Drop your edited workbook below. You will see a clear summary of additions, updates, removals, and any items needing attention before confirming.
                     </p>
 
-                    <form action="{{ $uploadRoute }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ $uploadRoute }}" method="POST" enctype="multipart/form-data" data-excel-upload-form>
                         @csrf
                         <div class="excel-dropzone mb-3" data-excel-dropzone>
                             <input type="file" name="excel_file" class="d-none excel-dropzone-input" accept=".xlsx,.xls,.csv" required>
@@ -147,6 +149,22 @@
                         <i class="bx bx-lock-alt me-1"></i> Upload and preview access is not assigned to this account.
                     </div>
                 @endif
+            </div>
+
+            <div class="moshel-excel-analysis-skeleton d-none" data-excel-analysis-skeleton aria-hidden="true">
+                <div class="moshel-excel-analysis-card" role="status" aria-live="polite">
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <span class="moshel-skeleton flex-shrink-0" style="width: 42px; height: 42px; border-radius: 12px;"></span>
+                        <div class="flex-grow-1">
+                            <span class="moshel-skeleton moshel-skeleton-line" style="width: 58%;"></span>
+                            <span class="moshel-skeleton moshel-skeleton-line mb-0" style="width: 82%;"></span>
+                        </div>
+                    </div>
+                    <span class="moshel-skeleton moshel-skeleton-line" style="width: 100%;"></span>
+                    <span class="moshel-skeleton moshel-skeleton-line" style="width: 92%;"></span>
+                    <span class="moshel-skeleton moshel-skeleton-line mb-4" style="width: 70%;"></span>
+                    <p class="text-center text-muted font-size-12 mb-0">Preparing your workbook preview&hellip;</p>
+                </div>
             </div>
         </div>
     </div>
