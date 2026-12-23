@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
+use App\Exceptions\UserFacingException;
 use App\Mail\Admin\StaffApprovalRequested;
 use App\Models\Admin;
 use App\Models\ApprovalRequest;
@@ -11,6 +12,7 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\Audit\AuditLogger;
+use App\Support\UserFacingError;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -132,7 +134,13 @@ class ApprovalRequestController extends Controller
                 return back();
             }
 
-            throw $exception;
+            UserFacingError::log($exception, 'Staff sale-void approval request failed', ['staff_id' => $staff->id, 'sale_id' => $sale->id]);
+            alert()->error('Request Not Sent', 'We could not send this request. The sale was not changed. Please try again.')->persistent('Close');
+            return back()->withInput();
+        } catch (\Throwable $exception) {
+            UserFacingError::log($exception, 'Staff sale-void approval request failed unexpectedly', ['staff_id' => $staff->id, 'sale_id' => $sale->id]);
+            alert()->error('Request Not Sent', 'We could not send this request. The sale was not changed. Please try again.')->persistent('Close');
+            return back()->withInput();
         }
 
         if (!$approval) {
@@ -170,8 +178,9 @@ class ApprovalRequestController extends Controller
         }
 
         $itemType = $request->input('item_type');
+        $unavailableMessage = null;
         try {
-            $approval = DB::transaction(function () use ($staff, $request, $itemType) {
+            $approval = DB::transaction(function () use ($staff, $request, $itemType, &$unavailableMessage) {
                 $itemId = (int) $request->input('item_id');
                 if ($itemType === 'product') {
                     $product = Product::lockForUpdate()->findOrFail($itemId);
@@ -189,7 +198,8 @@ class ApprovalRequestController extends Controller
                 }
 
                 if ($quantity <= 0) {
-                    throw new \RuntimeException("{$itemName} no longer has stock available to clear.");
+                    $unavailableMessage = "{$itemName} no longer has stock available to clear.";
+                    throw new UserFacingException('The selected item is no longer available for stock clearing.');
                 }
 
                 $dedupeKey = "{$itemType}-{$itemId}";
@@ -228,9 +238,16 @@ class ApprovalRequestController extends Controller
                 return back();
             }
 
-            throw $exception;
+            UserFacingError::log($exception, 'Staff stock-clear approval request failed', ['staff_id' => $staff->id, 'item_type' => $itemType]);
+            alert()->error('Request Not Sent', 'We could not send this request. No stock was changed. Please try again.')->persistent('Close');
+            return back()->withInput();
+        } catch (UserFacingException $exception) {
+            UserFacingError::log($exception, 'Staff stock-clear approval request was unavailable', ['staff_id' => $staff->id, 'item_type' => $itemType]);
+            alert()->info('Request Not Sent', $unavailableMessage ?? $exception->getMessage())->persistent('Close');
+            return back()->withInput();
         } catch (\Throwable $exception) {
-            alert()->error('Request Not Sent', $exception->getMessage())->persistent('Close');
+            UserFacingError::log($exception, 'Staff stock-clear approval request failed unexpectedly', ['staff_id' => $staff->id, 'item_type' => $itemType]);
+            alert()->error('Request Not Sent', 'We could not send this request. No stock was changed. Please try again.')->persistent('Close');
             return back()->withInput();
         }
 

@@ -1658,8 +1658,8 @@
             playChime('warn');
             Swal.fire({
                 icon: 'error',
-                title: 'Network / Server Error',
-                text: 'An error occurred while communicating with the POS service.'
+                title: 'POS Could Not Connect',
+                text: 'We could not confirm whether the sale was completed. Check Sales History before trying again.'
             });
         } finally {
             confirmBtn.disabled = false;

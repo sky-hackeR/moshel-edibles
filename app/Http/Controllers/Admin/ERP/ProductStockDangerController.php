@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
+use App\Support\UserFacingError;
 use Alert;
 
 class ProductStockDangerController extends Controller
@@ -130,11 +131,8 @@ class ProductStockDangerController extends Controller
 
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Failed to clear product stock: " . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            alert()->error('Operation Failed', 'Could not clear stock: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Product stock clear failed', ['product_id' => $request->product_id]);
+            alert()->error('Operation Not Completed', 'We could not clear this stock. No change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }
@@ -225,9 +223,8 @@ class ProductStockDangerController extends Controller
 
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Emergency catalog stock clear failed: " . $e->getMessage());
-
-            alert()->error('Emergency Action Failed', 'Could not execute catalog stock wipeout: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Emergency product stock clear failed');
+            alert()->error('Emergency Action Not Completed', 'We could not complete the emergency stock reset. No change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }

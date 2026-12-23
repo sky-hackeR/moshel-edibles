@@ -1,6 +1,6 @@
 @extends('store.layouts.app')
 
-@section('title', 'Server Error (500)')
+@section('title', 'Something Went Wrong')
 
 @section('content')
 
@@ -10,11 +10,11 @@
         <div class="row">
             <div class="col-lg-12">
                 <div class="error-page-image wow fadeInUp">
-                    <img src="{{ asset('frontAssets/images/mosh-404/404.png') }}" alt="500 Internal Server Error">
+                    <img src="{{ asset('frontAssets/images/mosh-404/404.png') }}" alt="Something went wrong">
                 </div>
                 <div class="error-page-content">
                     <div class="section-title">
-                        <h2 class="text-anime-style-2" data-cursor="-opaque">Internal <span>Server Error</span></h2>
+                        <h2 class="text-anime-style-2" data-cursor="-opaque">Something <span>Went Wrong</span></h2>
                     </div>
                     <div class="error-page-content-body">
                         <p class="wow fadeInUp" data-wow-delay="0.2s">Something unexpected interrupted our kitchen servers. We've been notified and are looking into it right away.</p>

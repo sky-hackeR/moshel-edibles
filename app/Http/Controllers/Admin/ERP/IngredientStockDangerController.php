@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
+use App\Support\UserFacingError;
 use Alert;
 
 class IngredientStockDangerController extends Controller
@@ -162,11 +163,8 @@ class IngredientStockDangerController extends Controller
 
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Failed to clear ingredient stock: " . $e->getMessage(), [
-                'trace' => $e->getTraceAsString(),
-            ]);
-
-            alert()->error('Operation Failed', 'Could not clear stock: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Ingredient stock clear failed', ['ingredient_id' => $request->ingredient_id]);
+            alert()->error('Operation Not Completed', 'We could not clear this stock. No change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }
@@ -263,9 +261,8 @@ class IngredientStockDangerController extends Controller
 
         } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Emergency ingredient stock clear failed: " . $e->getMessage());
-
-            alert()->error('Emergency Action Failed', 'Could not execute raw materials wipeout: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Emergency ingredient stock clear failed');
+            alert()->error('Emergency Action Not Completed', 'We could not complete the emergency stock reset. No change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }

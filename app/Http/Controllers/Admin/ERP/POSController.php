@@ -21,9 +21,11 @@ use App\Mail\POS\SaleRecorded;
 use App\Mail\POS\SaleVoided;
 use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\IdempotencyPayloadMismatchException;
+use App\Exceptions\UserFacingException;
 use App\Services\Idempotency\IdempotencyService;
 use App\Services\POS\PosSaleService;
 use App\Services\Sales\SaleVoidService;
+use App\Support\UserFacingError;
 
 class POSController extends Controller
 {
@@ -55,6 +57,9 @@ class POSController extends Controller
             ], 422);
         }
 
+        $user = null;
+        $userType = 'unknown';
+
         try {
             if (Auth::guard('admin')->check()) {
                 $user = Auth::guard('admin')->user();
@@ -85,12 +90,17 @@ class POSController extends Controller
             ]);
 
         } catch (IdempotencyConflictException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+            UserFacingError::log($e, 'POS sale is already processing', ['actor_type' => $userType ?? 'unknown']);
+            return response()->json(['success' => false, 'message' => 'This sale is already being processed. Please wait a moment.'], 409);
         } catch (IdempotencyPayloadMismatchException | \Illuminate\Validation\ValidationException $e) {
+            UserFacingError::log($e, 'POS sale idempotency check failed', ['actor_type' => $userType ?? 'unknown']);
+            return response()->json(['success' => false, 'message' => 'We could not safely confirm this sale. Refresh the POS and try again.'], 422);
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'POS sale could not be completed', ['actor_type' => $userType ?? 'unknown']);
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
-            Log::error("POS Error: " . $e->getMessage());
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+            UserFacingError::log($e, 'POS sale failed unexpectedly', ['actor_type' => $userType ?? 'unknown']);
+            return response()->json(['success' => false, 'message' => 'We could not confirm whether this sale was completed. Check Sales History before trying again.'], 500);
         }
     }
    
@@ -148,9 +158,10 @@ class POSController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            UserFacingError::log($e, 'Admin POS receipt details could not be loaded', ['reference_no' => $reference]);
             return response()->json([
                 'success' => false,
-                'message' => 'Transaction items could not be found: ' . $e->getMessage()
+                'message' => 'We could not load this receipt. Please try again.'
             ], 404);
         }
     }
@@ -192,10 +203,12 @@ class POSController extends Controller
 
             alert()->success('Voided Successfully', 'Transaction has been voided and stock restored.')->persistent('Close');
 
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'POS sale could not be voided', ['reference_no' => $ref]);
+            alert()->info('Transaction Not Voided', $e->getMessage())->persistent('Close');
         } catch (\Throwable $e) {
-            \Log::error("Void Sale Failed for Ref " . $ref . ": " . $e->getMessage());
-
-            alert()->error('Error', 'Could not void transaction: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'POS sale void failed', ['reference_no' => $ref]);
+            alert()->error('Transaction Not Voided', 'We could not void this transaction. No change has been confirmed. Please try again.')->persistent('Close');
         }
 
         return redirect()->back();

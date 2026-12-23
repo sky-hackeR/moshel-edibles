@@ -3,6 +3,7 @@
 namespace App\Services\POS;
 
 use App\Exceptions\IdempotencyConflictException;
+use App\Exceptions\UserFacingException;
 use App\Models\IdempotencyKey;
 use App\Models\Product;
 use App\Models\Sale;
@@ -54,7 +55,7 @@ class PosSaleService
                     ->keyBy('id');
 
                 if ($products->count() !== $productIds->count()) {
-                    throw new \RuntimeException('One or more products are unavailable.');
+                    throw new UserFacingException('One or more selected products are no longer available. Please refresh the POS and try again.');
                 }
 
                 $subtotal = 0.0;
@@ -62,14 +63,14 @@ class PosSaleService
                     $quantity = $quantities[$productId];
                     $product = $products[$productId];
                     if ($quantity <= 0 || (float) $product->stock_on_hand < $quantity) {
-                        throw new \RuntimeException("Insufficient stock for {$product->name}.");
+                        throw new UserFacingException("There is not enough {$product->name} in stock to complete this sale.");
                     }
                     $subtotal += (float) $product->selling_price * $quantity;
                 }
 
                 $discount = max(0, (float) $request->input('discount_amount', 0));
                 if ($discount > $subtotal) {
-                    throw new \RuntimeException('Discount cannot exceed the sale total.');
+                    throw new UserFacingException('The discount cannot be more than the sale total.');
                 }
 
                 $sale = Sale::create([

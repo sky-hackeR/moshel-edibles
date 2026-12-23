@@ -10,7 +10,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
+use App\Exceptions\UserFacingException;
 use App\Services\Excel\BulkImportDiffService;
+use App\Support\UserFacingError;
 use Alert;
 
 // Exports
@@ -76,9 +78,15 @@ class ExcelBulkController extends Controller
             ], now()->addHours(2));
 
             return redirect()->route('admin.excel.preview', $token);
+        } catch (UserFacingException $e) {
+            @unlink($fullPath);
+            UserFacingError::log($e, 'Workbook upload needs correction', ['domain' => $domain]);
+            alert()->error('Workbook Needs Attention', $e->getMessage())->persistent('Close');
+            return redirect()->back();
         } catch (\Throwable $e) {
             @unlink($fullPath);
-            alert()->error('Analysis Failed', 'Could not parse workbook: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook upload analysis failed', ['domain' => $domain]);
+            alert()->error('Workbook Could Not Be Read', 'We could not read this workbook. Download a fresh template, check the file, and try again.')->persistent('Close');
             return redirect()->back();
         }
     }
@@ -212,7 +220,8 @@ class ExcelBulkController extends Controller
             $toastMsg = $clearRow ? "Row {$excelRow} removed from this upload." : "Row {$excelRow} updated and re-analyzed.";
             alert()->success('Preview Updated', $toastMsg);
         } catch (\Throwable $e) {
-            alert()->error('Update Failed', 'Could not update row: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook preview row update failed', ['domain' => $domain, 'excel_row' => $excelRow]);
+            alert()->error('Preview Not Updated', 'We could not update that preview row. Please try again.')->persistent('Close');
         }
 
         return redirect()->route('admin.excel.preview', $token);
@@ -335,8 +344,13 @@ class ExcelBulkController extends Controller
             $messages = collect($e->errors())->flatten()->take(4)->implode('; ');
             alert()->error('Workbook Validation Failed', $messages)->persistent('Close');
             return redirect()->route('admin.excel.preview', $token);
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'Workbook import needs correction', ['domain' => $domain]);
+            alert()->error('Workbook Needs Attention', $e->getMessage())->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
         } catch (\Throwable $e) {
-            alert()->error('Import Failed', $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook import failed', ['domain' => $domain]);
+            alert()->error('Import Not Applied', 'We could not apply this workbook. No changes were saved. Check the preview and try again.')->persistent('Close');
             return redirect()->route('admin.excel.preview', $token);
         }
 

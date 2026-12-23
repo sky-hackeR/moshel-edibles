@@ -2,6 +2,7 @@
 
 namespace App\Services\Excel;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Customer;
 use App\Models\Ingredient;
 use App\Models\OpeningStock;
@@ -179,14 +180,14 @@ class BulkImportDiffService
 
         foreach ($signatures as $otherDomain => $sig) {
             if ($otherDomain !== $expectedDomain && $matchesSignature($sig)) {
-                throw new \RuntimeException(
+                throw new UserFacingException(
                     "Wrong workbook uploaded: this file is a {$sig['label']} workbook, not a {$expectedLabel} workbook. Please upload the {$expectedLabel} workbook."
                 );
             }
         }
 
         $reqList = implode(', ', $signatures[$expectedDomain]['required']);
-        throw new \RuntimeException(
+        throw new UserFacingException(
             "Invalid workbook format for {$expectedLabel}: required column(s) ({$reqList}) were not found on the Data Entry sheet. Please download and use a fresh {$expectedLabel} workbook."
         );
     }

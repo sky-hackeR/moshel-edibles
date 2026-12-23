@@ -2,6 +2,7 @@
 
 namespace App\Imports\Products;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Product;
 use App\Services\Excel\ProductDeletionEvaluator;
 use Illuminate\Support\Collection;
@@ -249,7 +250,7 @@ class ProductDataSheetImport implements ToCollection, WithHeadingRow
 
             if (!empty($blockingErrors)) {
                 $this->errorsList = $blockingErrors;
-                throw new \RuntimeException(implode(' | ', array_slice($blockingErrors, 0, 5)));
+                throw new UserFacingException(implode(' | ', array_slice($blockingErrors, 0, 5)));
             }
         });
     }

@@ -34,6 +34,7 @@ use App\Models\RecipeItem;
 use App\Models\Product;
 use App\Models\Production;
 use App\Models\ProductionItem;
+use App\Support\UserFacingError;
 
 use SweetAlert;
 use Alert;
@@ -75,32 +76,38 @@ class RecipeController extends Controller
             return redirect()->back()->withInput();
         }
 
-        DB::transaction(function () use ($request, $converter) {
-            $recipe = Recipe::create([
-                'product_id' => $request->product_id,
-                'name'       => $request->name,
-                'note'       => $request->note,
-                'is_active'  => true,
-            ]);
-
-            foreach ($request->items as $item) {
-                $unit = Unit::findOrFail($item['unit_id']);
-
-                $baseQty = $converter->toBase(
-                    (float) $item['quantity'],
-                    $unit->symbol,
-                    $unit->unit_type
-                );
-
-                RecipeItem::create([
-                    'recipe_id'     => $recipe->id,
-                    'ingredient_id' => $item['ingredient_id'],
-                    'unit_id'       => $item['unit_id'],
-                    'quantity'      => $item['quantity'],
-                    'base_quantity' => $baseQty,
+        try {
+            DB::transaction(function () use ($request, $converter) {
+                $recipe = Recipe::create([
+                    'product_id' => $request->product_id,
+                    'name'       => $request->name,
+                    'note'       => $request->note,
+                    'is_active'  => true,
                 ]);
-            }
-        });
+
+                foreach ($request->items as $item) {
+                    $unit = Unit::findOrFail($item['unit_id']);
+
+                    $baseQty = $converter->toBase(
+                        (float) $item['quantity'],
+                        $unit->symbol,
+                        $unit->unit_type
+                    );
+
+                    RecipeItem::create([
+                        'recipe_id'     => $recipe->id,
+                        'ingredient_id' => $item['ingredient_id'],
+                        'unit_id'       => $item['unit_id'],
+                        'quantity'      => $item['quantity'],
+                        'base_quantity' => $baseQty,
+                    ]);
+                }
+            });
+        } catch (\Throwable $exception) {
+            UserFacingError::log($exception, 'Recipe creation failed', ['product_id' => $request->product_id]);
+            alert()->error('Recipe Not Created', 'We could not create this recipe. No change has been confirmed. Please try again.')->persistent('Close');
+            return redirect()->back()->withInput();
+        }
 
         alert()->success('Success', 'Recipe created successfully')->persistent('Close');
         return redirect()->back();
@@ -144,9 +151,9 @@ class RecipeController extends Controller
                 Log::error("Recipe Deletion mail failed: " . $ex->getMessage());
             }
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Recipe Deletion Failed: " . $e->getMessage());
+            UserFacingError::log($e, 'Recipe deletion failed', ['recipe_id' => $recipe->id]);
             alert()->error('Error', 'Failed to delete recipe.')->persistent('Close');
         }
 
@@ -211,10 +218,10 @@ class RecipeController extends Controller
                 Log::error("Recipe Update mail failed: " . $ex->getMessage());
             }
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Recipe Update Failed: " . $e->getMessage());
-            alert()->error('Error', 'Update failed: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Recipe update failed', ['recipe_id' => $recipe->id]);
+            alert()->error('Recipe Not Updated', 'We could not update this recipe. No change has been confirmed. Please try again.')->persistent('Close');
         }
         return redirect()->back();
     }

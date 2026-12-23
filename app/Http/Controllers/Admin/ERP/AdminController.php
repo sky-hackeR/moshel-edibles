@@ -333,7 +333,7 @@ class AdminController extends Controller
                 alert()->success('Success', 'Admin created and a secure password setup link was sent')->persistent('Close');
             } catch (\Exception $e) {
                 Log::error("Email failed: " . $e->getMessage());
-                alert()->success('Success', 'Admin created, but email notifications failed. Check logs.')->persistent('Close');
+                alert()->warning('Administrator Created', 'The account was created, but the password setup email could not be sent. The administrator can use “Forgot password” to request a new setup link.')->persistent('Close');
             }
         } else {
             alert()->error('Oops!', 'Something went wrong while creating the admin')->persistent('Close');
@@ -384,7 +384,7 @@ class AdminController extends Controller
                 alert()->success('Success', 'Staff account created and a secure password setup link was sent')->persistent('Close');
             } catch (\Exception $e) {
                 Log::error("Staff Email failed: " . $e->getMessage());
-                alert()->success('Success', 'Staff created, but welcome email failed.')->persistent('Close');
+                alert()->warning('Staff Account Created', 'The account was created, but the password setup email could not be sent. The staff member can use “Forgot password” to request a new setup link.')->persistent('Close');
             }
         } else {
             alert()->error('Oops!', 'Something went wrong while creating the staff')->persistent('Close');

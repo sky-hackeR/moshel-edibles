@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\UserFacingException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -40,7 +41,7 @@ class Product extends Model
     public function reduceStock($quantity)
     {
         if ($this->stock_on_hand < $quantity) {
-            throw new \Exception("Insufficient stock for {$this->name}.");
+            throw new UserFacingException("There is not enough {$this->name} in stock for this action.");
         }
 
         $this->decrement('stock_on_hand', $quantity);

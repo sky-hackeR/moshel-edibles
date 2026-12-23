@@ -2,6 +2,7 @@
 
 namespace App\Imports\Ingredients;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Ingredient;
 use App\Models\Inventory;
 use App\Models\Unit;
@@ -291,7 +292,7 @@ class IngredientDataSheetImport implements ToCollection, WithHeadingRow
 
             if (!empty($blockingErrors)) {
                 $this->errorsList = $blockingErrors;
-                throw new \RuntimeException(implode(' | ', array_slice($blockingErrors, 0, 5)));
+                throw new UserFacingException(implode(' | ', array_slice($blockingErrors, 0, 5)));
             }
         });
     }

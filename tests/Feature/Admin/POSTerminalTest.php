@@ -203,6 +203,29 @@ class POSTerminalTest extends TestCase
         $this->assertSame(1.0, (float) $product->fresh()->stock_on_hand);
     }
 
+    public function test_invalid_idempotency_key_uses_a_safe_pos_message(): void
+    {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct('Safe Key Pie', 3.0, 500.0, 'Pcs');
+
+        $response = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', [
+            'payment_method' => 'Cash',
+            'cart_items' => [[
+                'product_id' => $product->id,
+                'quantity' => 1,
+            ]],
+        ], [
+            'Idempotency-Key' => str_repeat('x', 192),
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'message' => 'We could not safely confirm this sale. Refresh the POS and try again.',
+            ])
+            ->assertDontSee('idempotency key');
+    }
+
     public function test_sale_fails_when_stock_is_insufficient()
     {
         $admin = $this->createAdmin();
@@ -225,9 +248,10 @@ class POSTerminalTest extends TestCase
         $response = $this->actingAs($admin, 'admin')
             ->postJson('/admin/processSale', $payload);
 
-        $response->assertStatus(500);
+        $response->assertStatus(422);
         $response->assertJson([
             'success' => false,
+            'message' => 'There is not enough Cupcake in stock to complete this sale.',
         ]);
         $this->assertEquals(2, $product->fresh()->stock_on_hand);
     }

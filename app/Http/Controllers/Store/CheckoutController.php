@@ -15,6 +15,7 @@ use App\Notifications\CustomerPaymentFailed;
 use App\Notifications\CustomerOrderConfirmed;
 use App\Services\Paystack\PaystackService;
 use App\Services\Store\CartService;
+use App\Support\UserFacingError;
 use App\Services\Idempotency\IdempotencyService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -182,7 +183,8 @@ class CheckoutController extends Controller
         } catch (IdempotencyConflictException $exception) {
             return $this->redirectToExistingCheckout($exception->resourceId);
         } catch (IdempotencyPayloadMismatchException $exception) {
-            return back()->withInput()->with('error', $exception->getMessage());
+            UserFacingError::log($exception, 'Checkout request did not match its original attempt', ['customer_id' => auth('customer')->id()]);
+            return back()->withInput()->with('error', 'This checkout request changed before it could be completed. Please refresh the page and try again.');
         } catch (\Throwable $exception) {
             report($exception);
             if (isset($sale, $idempotencyRecord, $leaseToken)) {

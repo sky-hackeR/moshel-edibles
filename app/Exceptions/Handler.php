@@ -83,6 +83,38 @@ class Handler extends ExceptionHandler
             }
         }
 
-        return parent::render($request, $exception);
+        $response = parent::render($request, $exception);
+
+        // APP_DEBUG is useful to developers, but browser and JSON users should
+        // never receive framework traces, SQL, provider responses, or internal
+        // exception messages. Laravel has already reported the exception by
+        // this point, so its diagnostic detail remains available in the logs.
+        if ($response->getStatusCode() < 500) {
+            return $response;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'We could not complete that request. Please try again.',
+            ], $response->getStatusCode());
+        }
+
+        $statusCode = $response->getStatusCode();
+        $viewFactory = app(\Illuminate\Contracts\View\Factory::class);
+        $responseFactory = app(\Illuminate\Routing\ResponseFactory::class);
+
+        if ($request->is('admin') || $request->is('admin/*')) {
+            return $responseFactory->view('admin.errors.500', [], $statusCode);
+        }
+
+        if ($request->is('staff') || $request->is('staff/*')) {
+            return $responseFactory->view('staff.errors.500', [], $statusCode);
+        }
+
+        if ($viewFactory->exists('errors.500')) {
+            return $responseFactory->view('errors.500', [], $statusCode);
+        }
+
+        return $response;
     }
 }

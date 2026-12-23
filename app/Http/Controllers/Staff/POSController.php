@@ -21,8 +21,10 @@ use App\Models\Admin;
 use App\Mail\POS\SaleRecorded;
 use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\IdempotencyPayloadMismatchException;
+use App\Exceptions\UserFacingException;
 use App\Services\Idempotency\IdempotencyService;
 use App\Services\POS\PosSaleService;
+use App\Support\UserFacingError;
 
 class POSController extends Controller
 {
@@ -51,6 +53,8 @@ class POSController extends Controller
             return response()->json(['success' => false, 'message' => $validator->errors()->first()], 422);
         }
 
+        $user = null;
+
         try {
             $user = Auth::guard('staff')->user();
             [$sale, $replayed] = $posSales->process($request, $user, 'staff', $idempotency);
@@ -75,12 +79,17 @@ class POSController extends Controller
             ]);
 
         } catch (IdempotencyConflictException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+            UserFacingError::log($e, 'Staff POS sale is already processing', ['staff_id' => $user?->id]);
+            return response()->json(['success' => false, 'message' => 'This sale is already being processed. Please wait a moment.'], 409);
         } catch (IdempotencyPayloadMismatchException | \Illuminate\Validation\ValidationException $e) {
+            UserFacingError::log($e, 'Staff POS sale idempotency check failed', ['staff_id' => $user?->id]);
+            return response()->json(['success' => false, 'message' => 'We could not safely confirm this sale. Refresh the POS and try again.'], 422);
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'Staff POS sale could not be completed', ['staff_id' => $user?->id]);
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
-            Log::error("Staff POS Error: " . $e->getMessage());
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+            UserFacingError::log($e, 'Staff POS sale failed unexpectedly', ['staff_id' => $user?->id]);
+            return response()->json(['success' => false, 'message' => 'We could not confirm whether this sale was completed. Check Sales History before trying again.'], 500);
         }
     }
 
@@ -145,7 +154,8 @@ class POSController extends Controller
                 ]
             ]);
         } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
+            UserFacingError::log($e, 'Staff POS receipt details could not be loaded', ['reference_no' => $reference]);
+            return response()->json(['success' => false, 'message' => 'We could not load this receipt. Please try again.'], 500);
         }
     }
 

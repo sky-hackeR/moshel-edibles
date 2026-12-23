@@ -2,6 +2,7 @@
 
 namespace App\Services\Excel;
 
+use App\Exceptions\UserFacingException;
 use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
@@ -32,7 +33,7 @@ class RecipeWorkbookReader
         }
 
         if (empty($rows) && !$this->hasProductFormulaSheet($spreadsheet->getAllSheets())) {
-            throw new \RuntimeException(
+            throw new UserFacingException(
                 'Invalid recipe workbook: no product formula worksheet was found. Please download a fresh Recipes workbook.'
             );
         }
@@ -169,7 +170,7 @@ class RecipeWorkbookReader
         $required = ['recipe_action', 'product_name', 'recipe_name', 'ingredient_name', 'recipe_unit', 'quantity'];
         foreach ($required as $header) {
             if (!in_array($header, $headers, true)) {
-                throw new \RuntimeException(
+                throw new UserFacingException(
                     'Invalid recipe workbook: required column ' . $header . ' was not found. Please download a fresh Recipes workbook.'
                 );
             }

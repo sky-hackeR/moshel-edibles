@@ -23,6 +23,7 @@ use App\Models\Ingredient;
 use App\Models\Inventory;
 use App\Models\StockIn;
 use App\Models\StockInItem;
+use App\Support\UserFacingError;
 
 class StockController extends Controller
 {
@@ -163,10 +164,10 @@ class StockController extends Controller
 
             return back();
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Stock In failed: " . $e->getMessage());
-            alert()->error('Error', 'Transaction failed: ' . $e->getMessage());
+            UserFacingError::log($e, 'Stock-in transaction failed');
+            alert()->error('Stock Not Added', 'We could not record this stock-in. No inventory change has been confirmed. Please try again.');
             return back();
         }
     }

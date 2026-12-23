@@ -34,6 +34,8 @@ use App\Models\RecipeItem;
 use App\Models\Product;
 use App\Models\Production;
 use App\Models\ProductionItem;
+use App\Exceptions\UserFacingException;
+use App\Support\UserFacingError;
 
 use SweetAlert;
 use Alert;
@@ -143,6 +145,7 @@ class ProductionController extends Controller
         }
 
         DB::beginTransaction();
+        $stockMessage = null;
 
         try {
             $totalCost = 0;
@@ -162,10 +165,8 @@ class ProductionController extends Controller
                     $ingredientName = $item->ingredient->name;
                     $this->notifyStockFailure($product, $ingredientName, $neededAmount);
 
-                    throw new \Exception(
-                        "Insufficient stock for {$ingredientName}. Needed: " . 
-                        number_format($neededAmount, 2) . " " . ($item->unit->base_unit ?? 'units')
-                    );
+                    $stockMessage = "Production cannot start because {$ingredientName} does not have enough stock.";
+                    throw new UserFacingException('Production is blocked because a required ingredient is out of stock.');
                 }
 
                 $unitCost = $inventory->average_cost;
@@ -217,9 +218,15 @@ class ProductionController extends Controller
             alert()->success('Success', "Produced {$request->quantity} {$product->sales_unit}(s). Inventory updated.")->persistent('Close');
             return redirect()->back();
 
-        } catch (\Exception $e) {
+        } catch (UserFacingException $e) {
             DB::rollBack();
-            alert()->error('Production Failed', $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Admin production was blocked', ['product_id' => $product->id]);
+            alert()->error('Production Not Recorded', $stockMessage ?? $e->getMessage())->persistent('Close');
+            return redirect()->back();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            UserFacingError::log($e, 'Admin production failed unexpectedly', ['product_id' => $product->id]);
+            alert()->error('Production Not Recorded', 'We could not record this production batch. No stock change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }

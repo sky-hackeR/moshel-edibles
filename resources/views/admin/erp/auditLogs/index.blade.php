@@ -520,7 +520,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(err => {
                 modalLoading.style.display = 'none';
-                modalSubtitle.textContent = 'Error loading session activity: ' + err.message;
+                modalSubtitle.textContent = 'We could not load this session activity. Please try again.';
             });
         });
     });

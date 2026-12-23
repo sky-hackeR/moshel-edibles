@@ -86,7 +86,7 @@ class StockInDataSheetImport implements ToCollection, WithHeadingRow, WithValida
             }
 
             if (!$ingredient) {
-                $this->errorsList[] = "Row {$rowNum}: Ingredient '{$ingKey}' not found in database.";
+                $this->errorsList[] = "Row {$rowNum}: Ingredient '{$ingKey}' was not found in your approved ingredients list.";
                 continue;
             }
 
@@ -95,7 +95,7 @@ class StockInDataSheetImport implements ToCollection, WithHeadingRow, WithValida
             $unit = $unitsBySymbol->get($unitSymbolKey);
 
             if (!$unit) {
-                $this->errorsList[] = "Row {$rowNum}: Unit symbol '{$row['unit_symbol']}' not found in database.";
+                $this->errorsList[] = "Row {$rowNum}: Unit '{$row['unit_symbol']}' was not found in your approved units list.";
                 continue;
             }
 

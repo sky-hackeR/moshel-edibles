@@ -45,8 +45,7 @@ class AdminErrorPagesTest extends TestCase
     {
         $view = view('admin.errors.500')->render();
 
-        $this->assertStringContainsString('500', $view);
-        $this->assertStringContainsString('Internal System Disruption', $view);
+        $this->assertStringContainsString('We Could Not Complete That Action', $view);
         $this->assertStringContainsString('Retry Operation', $view);
         $this->assertStringNotContainsString('id="layout-wrapper"', $view);
     }
@@ -55,8 +54,7 @@ class AdminErrorPagesTest extends TestCase
     {
         $view = view('errors.500')->render();
 
-        $this->assertStringContainsString('Internal', $view);
-        $this->assertStringContainsString('Server Error', $view);
+        $this->assertStringContainsString('Something Went Wrong', $view);
         $this->assertStringContainsString('Retry Page', $view);
     }
 }
