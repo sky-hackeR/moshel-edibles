@@ -5,7 +5,9 @@
     $pageTitle = $isAdmin ? 'Bakery Production Control' : 'Bakery Production Floor';
     $showEconomics = $isAdmin;
     $produceUrl = url('/' . $portal . '/produce');
-    $inventoryStatusUrl = url('/' . $portal . '/productionInventoryStatus');
+    // The portal wrapper supplies its named endpoint. Keep this relative
+    // fallback for direct reuse of the shared view on any local port/domain.
+    $inventoryStatusUrl = $inventoryStatusUrl ?? ('/' . $portal . '/production/inventory-status');
     $productionHistoryUrl = url('/' . $portal . '/productionHistory');
 
     $todayTitle = $isAdmin ? "Today's Bakery Output" : "Your Shifts Today";
@@ -23,9 +25,9 @@
                 <p class="text-muted font-size-12 mb-0">Live recipe audit & inventory feasibility engine</p>
             </div>
             <div class="page-title-right d-flex align-items-center">
-                <span class="badge bg-soft-success text-success border border-success d-inline-flex align-items-center px-2 py-1 font-size-12">
-                    <span class="spinner-grow spinner-grow-sm text-success me-1" style="width: 8px; height: 8px;" role="status"></span>
-                    <span id="liveSyncStatus">Live Stock Synced</span>
+                <span id="liveSyncBadge" data-inventory-status-url="{{ $inventoryStatusUrl ?? '' }}" class="badge bg-soft-warning text-warning border border-warning d-inline-flex align-items-center px-2 py-1 font-size-12">
+                    <span id="liveSyncIndicator" class="spinner-grow spinner-grow-sm text-warning me-1" style="width: 8px; height: 8px;" role="status"></span>
+                    <span id="liveSyncStatus">Stock Sync Pending</span>
                 </span>
                 <button type="button" id="btnRefreshStock" class="btn btn-sm btn-outline-secondary ms-2" title="Force sync latest inventory numbers">
                     <i class="mdi mdi-sync me-1"></i>Sync Stock
@@ -415,7 +417,7 @@
 
             // Production Matrix loaded from Controller
             const productionMatrix = @json($productionMatrix);
-            const inventoryStatusUrl = '{{ $inventoryStatusUrl }}';
+            const inventoryStatusUrl = document.getElementById('liveSyncBadge')?.dataset.inventoryStatusUrl || '';
 
             // DOM Elements
             const productSelect = document.getElementById('product_select');
@@ -460,12 +462,31 @@
             // Submit Button
             const btnSubmit = document.getElementById('btnSubmitProduction');
             const btnSubmitText = document.getElementById('btnSubmitText');
+            const liveSyncBadge = document.getElementById('liveSyncBadge');
+            const liveSyncIndicator = document.getElementById('liveSyncIndicator');
             const liveSyncStatus = document.getElementById('liveSyncStatus');
             const btnRefreshStock = document.getElementById('btnRefreshStock');
 
             let currentMaxFeasible = 0;
             let lastExpectedOutput = 0;
             let lastProductId = null;
+            let stockSyncInFlight = false;
+
+            function setLiveSyncStatus(message, state = 'pending') {
+                liveSyncStatus.textContent = message;
+                liveSyncBadge.className = 'badge border d-inline-flex align-items-center px-2 py-1 font-size-12';
+
+                if (state === 'success') {
+                    liveSyncBadge.classList.add('bg-soft-success', 'text-success', 'border-success');
+                    liveSyncIndicator.className = 'spinner-grow spinner-grow-sm text-success me-1';
+                } else if (state === 'error') {
+                    liveSyncBadge.classList.add('bg-soft-danger', 'text-danger', 'border-danger');
+                    liveSyncIndicator.className = 'spinner-grow spinner-grow-sm text-danger me-1';
+                } else {
+                    liveSyncBadge.classList.add('bg-soft-warning', 'text-warning', 'border-warning');
+                    liveSyncIndicator.className = 'spinner-grow spinner-grow-sm text-warning me-1';
+                }
+            }
 
             function formatCurrency(val) {
                 return '₦' + Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -893,37 +914,61 @@
             });
 
             // Background Live Stock Synchronization
-            function syncLiveInventory() {
-                liveSyncStatus.textContent = 'Checking Stock...';
-                fetch(inventoryStatusUrl, {
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json'
-                    }
-                })
-                .then(res => res.json())
-                .then(data => {
-                    if (data && data.inventories) {
-                        // Update stock_available inside productionMatrix
-                        Object.keys(productionMatrix).forEach(pId => {
-                            const prod = productionMatrix[pId];
-                            if (prod && prod.items) {
-                                prod.items.forEach(item => {
-                                    if (data.inventories[item.ingredient_id]) {
-                                        item.stock_available = parseFloat(data.inventories[item.ingredient_id].quantity) || 0;
-                                        item.average_cost = parseFloat(data.inventories[item.ingredient_id].average_cost) || 0;
-                                    }
-                                });
-                            }
-                        });
+            async function syncLiveInventory() {
+                if (stockSyncInFlight) {
+                    return;
+                }
 
-                        liveSyncStatus.textContent = 'Live Stock Synced (' + (data.timestamp || 'Just now') + ')';
-                        recalculateFeasibility();
+                if (!inventoryStatusUrl) {
+                    setLiveSyncStatus('Stock Sync Unavailable', 'error');
+                    return;
+                }
+
+                stockSyncInFlight = true;
+                btnRefreshStock.disabled = true;
+                setLiveSyncStatus('Checking Stock...');
+
+                try {
+                    const response = await fetch(inventoryStatusUrl, {
+                        credentials: 'same-origin',
+                        cache: 'no-store',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json'
+                        }
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('Stock sync returned HTTP ' + response.status);
                     }
-                })
-                .catch(() => {
-                    liveSyncStatus.textContent = 'Offline / Sync Failed';
-                });
+
+                    const data = await response.json();
+                    if (!data || data.status !== 'success' || !data.inventories) {
+                        throw new Error('Stock sync returned an unexpected response.');
+                    }
+
+                    // Update stock_available inside productionMatrix.
+                    Object.keys(productionMatrix).forEach(pId => {
+                        const prod = productionMatrix[pId];
+                        if (prod && prod.items) {
+                            prod.items.forEach(item => {
+                                if (data.inventories[item.ingredient_id]) {
+                                    item.stock_available = parseFloat(data.inventories[item.ingredient_id].quantity) || 0;
+                                    item.average_cost = parseFloat(data.inventories[item.ingredient_id].average_cost) || 0;
+                                }
+                            });
+                        }
+                    });
+
+                    setLiveSyncStatus('Live Stock Synced (' + (data.timestamp || 'Just now') + ')', 'success');
+                    recalculateFeasibility();
+                } catch (error) {
+                    console.warn('Production stock sync failed.', error);
+                    setLiveSyncStatus('Stock Sync Unavailable — Try Again', 'error');
+                } finally {
+                    stockSyncInFlight = false;
+                    btnRefreshStock.disabled = false;
+                }
             }
 
             btnRefreshStock.addEventListener('click', function(e) {
@@ -934,7 +979,8 @@
             // Auto-polling every 30 seconds to keep pantry stock 100% live
             setInterval(syncLiveInventory, 30000);
 
-            // Initial check
+            // Render the initial recipe view, then confirm fresh inventory.
             recalculateFeasibility();
+            syncLiveInventory();
         })();
     </script>

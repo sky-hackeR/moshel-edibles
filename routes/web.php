@@ -244,7 +244,9 @@ Route::group(['prefix' => 'staff'], function () {
   Route::post('/updateProfile', [App\Http\Controllers\Staff\StaffController::class, 'updateProfile'])->name('updateProfile')->middleware(['auth:staff', 'staff.permission:profile.manage']);
   Route::post('/updatePassword', [App\Http\Controllers\Staff\StaffController::class, 'updatePassword'])->name('updatePassword')->middleware(['auth:staff', 'staff.permission:profile.manage']);
 
-  Route::get('/production/inventory-status', [App\Http\Controllers\Staff\ProductionController::class, 'liveInventoryStatus'])->name('staff.production.inventoryStatus')->middleware(['auth:staff', 'staff.permission:inventory.availability.view']);
+  // Production already exposes ingredient availability in its workspace, so
+  // polling must be available to every staff member allowed into that screen.
+  Route::get('/production/inventory-status', [App\Http\Controllers\Staff\ProductionController::class, 'liveInventoryStatus'])->name('staff.production.inventoryStatus')->middleware(['auth:staff', 'staff.permission:production.view']);
   Route::get('/production', [App\Http\Controllers\Staff\ProductionController::class, 'production'])->name('production')->middleware(['auth:staff', 'staff.permission:production.view']);
   Route::post('/produce', [App\Http\Controllers\Staff\ProductionController::class, 'recordProduction'])->name('produce')->middleware(['auth:staff', 'staff.permission:production.create']);
   Route::get('/productionHistory', [App\Http\Controllers\Staff\ProductionController::class, 'productionHistory'])->name('productionHistory')->middleware(['auth:staff', 'staff.permission:production.history.own|production.history.team|production.history.all']);
