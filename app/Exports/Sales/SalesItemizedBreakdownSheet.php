@@ -44,7 +44,7 @@ class SalesItemizedBreakdownSheet implements FromCollection, WithTitle, WithHead
             $item->sale && $item->sale->created_at ? $item->sale->created_at->format('Y-m-d H:i') : '-',
             $item->product_id,
             $item->product->name ?? 'Unknown Product',
-            $item->product->sales_unit ?? 'Pcs',
+            $item->product?->salesUnitFor($item->quantity) ?? 'Units',
             (float) $item->quantity,
             (float) $item->unit_price,
             (float) $item->total_price,

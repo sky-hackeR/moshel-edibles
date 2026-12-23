@@ -93,7 +93,7 @@ class ProductStockDangerController extends Controller
             AuditLogger::log(
                 'Inventory',
                 'Zeroed Out Product Stock',
-                "Admin {$currentUser->name} cleared stock for '{$product->name}' from {$previousStock} {$product->sales_unit} to 0 ({$typeLabel}). Reason: {$reason}",
+                "Admin {$currentUser->name} cleared stock for '{$product->name}' from {$previousStock} {$product->salesUnitFor($previousStock)} to 0 ({$typeLabel}). Reason: {$reason}",
                 [
                     'product_id'           => $product->id,
                     'product_name'         => $product->name,
@@ -124,7 +124,7 @@ class ProductStockDangerController extends Controller
 
             alert()->warning(
                 'Stock Zeroed Out',
-                "Stock for {$product->name} has been cleared ({$previousStock} {$product->sales_unit} → 0). Depletion mode: {$typeLabel}."
+                "Stock for {$product->name} has been cleared ({$previousStock} {$product->salesUnitFor($previousStock)} → 0). Depletion mode: {$typeLabel}."
             )->persistent('Close');
 
             return redirect()->back();

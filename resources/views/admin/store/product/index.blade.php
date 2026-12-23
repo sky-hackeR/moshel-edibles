@@ -291,7 +291,7 @@
                                                     </div>
                                                     <div class="d-flex align-items-center gap-2 mt-0.5 text-muted font-size-12">
                                                         <span class="badge bg-light text-secondary border font-size-10 text-uppercase fw-semibold px-2 py-0.5">
-                                                            {{ strtoupper($product->sales_unit) }}
+                                                            {{ strtoupper($product->sales_unit_singular) }}
                                                         </span>
                                                         <span class="font-size-11 text-muted">ID: #{{ $product->id }}</span>
                                                         @if($product->slug)
@@ -309,7 +309,7 @@
                                                     ₦{{ number_format($product->selling_price, 2) }}
                                                 </span>
                                                 <span class="text-muted font-size-11">
-                                                    per {{ strtolower($product->sales_unit) }}
+                                                    per {{ strtolower($product->sales_unit_singular) }}
                                                 </span>
                                             </div>
                                         </td>
@@ -321,7 +321,7 @@
                                                     <span class="fw-semibold text-dark font-size-13">
                                                         {{ number_format($stockQty, 2) }}
                                                     </span>
-                                                    <span class="text-muted font-size-11 text-uppercase">{{ $product->sales_unit }}</span>
+                                                    <span class="text-muted font-size-11 text-uppercase">{{ $product->salesUnitFor($stockQty) }}</span>
                                                 </div>
                                                 @if($stockQty <= 0)
                                                     <span class="badge bg-danger-subtle text-danger font-size-10 rounded-pill px-2 py-0.5 mt-1 align-self-start border border-danger-subtle">

@@ -34,6 +34,7 @@ use App\Models\RecipeItem;
 use App\Models\Product;
 use App\Models\Production;
 use App\Models\ProductionItem;
+use App\Support\SalesUnit;
 
 use SweetAlert;
 use Alert;
@@ -50,6 +51,10 @@ class ProductController extends Controller
     }
 
     public function newProduct(Request $request){
+        if (trim((string) $request->input('sales_unit')) !== '') {
+            $request->merge(['sales_unit' => SalesUnit::singular($request->input('sales_unit'))]);
+        }
+
         $validator = Validator::make($request->all(), [
             'name' => 'required|unique:products,name',
             'sales_unit' => 'required|string|max:20',
@@ -77,6 +82,9 @@ class ProductController extends Controller
     public function updateProduct(Request $request){
         $product = Product::findOrFail($request->product_id);
         $oldPrice = $product->selling_price;
+        if (trim((string) $request->input('sales_unit')) !== '') {
+            $request->merge(['sales_unit' => SalesUnit::singular($request->input('sales_unit'))]);
+        }
 
         $validator = Validator::make($request->all(), [
             'name' => 'required|unique:products,name,' . $product->id,

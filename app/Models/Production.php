@@ -13,6 +13,11 @@ class Production extends Model
     protected $fillable = [
         'product_id',
         'quantity',
+        'batch_count',
+        'expected_output_quantity',
+        'actual_output_quantity',
+        'waste_quantity',
+        'yield_variance_quantity',
         'staff_id',
         'admin_id',
         'unit_cost',
@@ -22,7 +27,26 @@ class Production extends Model
         'profit',
         'notes',       
         'produced_at',
+        'recipe_name_snapshot',
+        'recipe_yield_quantity_snapshot',
+        'product_unit_snapshot',
     ];
+
+    protected $casts = [
+        'quantity' => 'float',
+        'batch_count' => 'float',
+        'expected_output_quantity' => 'float',
+        'actual_output_quantity' => 'float',
+        'waste_quantity' => 'float',
+        'yield_variance_quantity' => 'float',
+        'recipe_yield_quantity_snapshot' => 'float',
+        'produced_at' => 'datetime',
+    ];
+
+    public function getActualOutputQuantityAttribute($value): float
+    {
+        return $value !== null ? (float) $value : (float) $this->quantity;
+    }
 
     public function product()
     {

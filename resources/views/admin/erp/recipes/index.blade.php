@@ -214,7 +214,7 @@
                                             {{ $recipe->product->name ?? 'Unlinked Product' }}
                                         </a>
                                         <small class="text-muted font-size-11">
-                                            Retail: <span class="fw-semibold text-dark">₦{{ number_format($sellingPrice, 2) }}</span> / {{ $recipe->product->sales_unit ?? 'unit' }}
+                                            Retail: <span class="fw-semibold text-dark">₦{{ number_format($sellingPrice, 2) }}</span> / {{ $recipe->product?->sales_unit_singular ?? 'Unit' }}
                                         </small>
                                     </div>
                                 </div>

@@ -185,7 +185,7 @@ class ApprovalRequestController extends Controller
                 if ($itemType === 'product') {
                     $product = Product::lockForUpdate()->findOrFail($itemId);
                     $quantity = (float) $product->stock_on_hand;
-                    $unit = $product->sales_unit ?: 'units';
+                    $unit = $product->salesUnitFor($quantity);
                     $action = 'inventory.product.clear';
                     $itemName = $product->name;
                 } else {

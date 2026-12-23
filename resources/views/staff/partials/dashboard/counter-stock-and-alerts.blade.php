@@ -28,7 +28,7 @@
                     </div>
                     <div class="text-end">
                         <span class="badge {{ $prod->stock_on_hand > 5 ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning' }} border rounded-pill font-size-11 px-2.5 py-1">
-                            {{ number_format($prod->stock_on_hand, 0) }} {{ $prod->sales_unit }} left
+                            {{ number_format($prod->stock_on_hand, 0) }} {{ $prod->salesUnitFor($prod->stock_on_hand) }} left
                         </span>
                     </div>
                 </div>

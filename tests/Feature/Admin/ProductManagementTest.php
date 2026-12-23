@@ -87,6 +87,25 @@ class ProductManagementTest extends TestCase
         ]);
     }
 
+    public function test_sales_units_are_stored_singular_and_displayed_by_quantity(): void
+    {
+        $product = Product::create([
+            'name' => 'Mini Buns',
+            'slug' => 'mini-buns',
+            'sales_unit' => 'Pcs',
+            'selling_price' => 300,
+            'is_active' => true,
+        ]);
+
+        $this->assertSame('Piece', $product->fresh()->sales_unit);
+        $this->assertSame('Piece', $product->salesUnitFor(1));
+        $this->assertSame('Pieces', $product->salesUnitFor(2));
+
+        $product->update(['sales_unit' => 'Loaves']);
+        $this->assertSame('Loaf', $product->fresh()->sales_unit);
+        $this->assertSame('Loaves', $product->salesUnitFor(4));
+    }
+
     public function test_admin_can_update_product_and_dispatches_price_notification()
     {
         Mail::fake();

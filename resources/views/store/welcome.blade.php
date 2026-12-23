@@ -91,7 +91,7 @@
                                         </a>
                                     </h3>
                                     <strong style="font-size: 18px; color: var(--accent-color);">₦{{ number_format($leadProduct->product->selling_price, 2) }}</strong>
-                                    <small class="text-muted">/ {{ $leadProduct->product->sales_unit }}</small>
+                                    <small class="text-muted">/ {{ $leadProduct->product->sales_unit_singular }}</small>
                                 </div>
 
                                 <a href="{{ route('store.productDetails', $leadProduct->product->slug) }}" class="btn-default btn-highlighted py-2 px-3" style="font-size: 13px;">
@@ -289,7 +289,7 @@
                             <div class="d-flex align-items-center justify-content-between pt-3 border-top mt-2">
                                 <div>
                                     <strong style="font-size: 18px; color: var(--accent-color);">₦{{ number_format($prod->selling_price, 2) }}</strong>
-                                    <small class="text-muted d-block" style="font-size: 11px;">/ {{ $prod->sales_unit }}</small>
+                                    <small class="text-muted d-block" style="font-size: 11px;">/ {{ $prod->sales_unit_singular }}</small>
                                 </div>
                                 <a href="{{ route('store.productDetails', $prod->slug) }}" class="btn-default btn-highlighted py-2 px-3" style="font-size: 13px;">
                                     <span>View Treat</span> <i class="fa-solid fa-arrow-right ms-1"></i>

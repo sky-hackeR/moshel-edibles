@@ -45,7 +45,7 @@ class ProductDataEntrySheet implements FromCollection, WithTitle, WithHeadings, 
     public function map($product): array
     {
         $stock = (float) ($product->stock_on_hand ?? 0);
-        $unit  = $product->sales_unit ?? 'Pcs';
+        $unit  = $product->sales_unit_singular;
         $recipeStatus = $product->recipe
             ? 'Configured (' . $product->recipe->items->count() . ' items)'
             : 'No Recipe';
@@ -56,7 +56,7 @@ class ProductDataEntrySheet implements FromCollection, WithTitle, WithHeadings, 
             $unit,
             (float) $product->selling_price,
             $product->is_active ? 'Active' : 'Inactive',
-            number_format($stock, 0) . ' ' . $unit,
+            number_format($stock, 0) . ' ' . $product->salesUnitFor($stock),
             $recipeStatus,
             '', // Populated dynamically via Excel formula in styles()
             $product->id,

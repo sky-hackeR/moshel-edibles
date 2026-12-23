@@ -52,7 +52,7 @@
                         </span>
                     </div>
                     <h5 class="fw-bold text-dark mb-1">Production Feasibility Engine</h5>
-                    <p class="text-muted font-size-13 mb-0">Select a product and enter target quantity below to instantly audit pantry stocks and verify if production is possible.</p>
+                    <p class="text-muted font-size-13 mb-0">Select a product and enter planned batches below to audit pantry stocks, expected output, and production feasibility.</p>
                 </div>
 
                 {{-- READY STATE --}}
@@ -74,8 +74,8 @@
                         </div>
                         <div class="text-md-end flex-shrink-0">
                             <div class="d-inline-block text-start text-md-end bg-soft-success px-3 py-2 rounded border border-success border-opacity-25">
-                                <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 10px;">Max Possible Batch</small>
-                                <span class="fw-bolder text-success font-size-16" id="readyMaxOutput">0 Units</span>
+                                <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 10px;">Max Planned Batches</small>
+                                <span class="fw-bolder text-success font-size-16" id="readyMaxOutput">0 Batches</span>
                                 <button type="button" class="btn btn-xs btn-success ms-2 py-0 px-2 btn-set-max" style="font-size: 11px;">Set Max</button>
                             </div>
                         </div>
@@ -101,8 +101,8 @@
                         </div>
                         <div class="text-md-end flex-shrink-0">
                             <div class="d-inline-block text-start text-md-end bg-soft-warning px-3 py-2 rounded border border-warning border-opacity-50">
-                                <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 10px;">Max With Current Stock</small>
-                                <span class="fw-bolder text-warning font-size-16" id="blockedMaxOutput">0 Units</span>
+                                <small class="text-muted d-block text-uppercase fw-bold" style="font-size: 10px;">Max Planned Batches</small>
+                                <span class="fw-bolder text-warning font-size-16" id="blockedMaxOutput">0 Batches</span>
                                 <button type="button" class="btn btn-xs btn-warning text-dark ms-2 py-0 px-2 fw-bold btn-set-max" style="font-size: 11px;">Set to Max</button>
                             </div>
                         </div>
@@ -119,7 +119,7 @@
                         </div>
                         <div>
                             <h6 class="fw-bold text-dark mb-1">No Recipe Configured</h6>
-                            <p class="text-muted font-size-13 mb-0">
+                            <p class="text-muted font-size-13 mb-0" id="recipeSetupMessage">
                                 @if($isAdmin)
                                     This product does not have any ingredients assigned yet. 
                                     <a href="{{ url('/admin/recipes') }}" class="text-primary fw-bold text-decoration-underline ms-1">Create a recipe first</a>.
@@ -145,6 +145,7 @@
             <div class="card-body p-4">
                 <form method="POST" action="{{ $produceUrl }}" id="productionForm">
                     @csrf
+                    <input type="hidden" name="idempotency_key" value="{{ $productionIdempotencyKey ?? '' }}">
 
                     <div class="row g-3 mb-4">
                         {{-- PRODUCT PICKER --}}
@@ -156,11 +157,13 @@
                                 <option value="">-- Choose Product to Produce --</option>
                                 @foreach($products as $product)
                                     <option value="{{ $product->id }}" 
-                                            data-unit="{{ $product->sales_unit ?? 'Units' }}"
+                                            data-unit-singular="{{ $product->sales_unit_singular }}"
+                                            data-unit-plural="{{ $product->sales_unit_plural }}"
                                             data-stock="{{ (float)$product->stock_on_hand }}"
                                             data-price="{{ (float)$product->selling_price }}"
-                                            data-has-recipe="{{ $product->recipe && $product->recipe->items->isNotEmpty() ? '1' : '0' }}">
-                                        {{ $product->name }} (In Stock: {{ (float)$product->stock_on_hand }} {{ $product->sales_unit ?? 'Units' }})
+                                            data-has-recipe="{{ $product->recipe && $product->recipe->items->isNotEmpty() ? '1' : '0' }}"
+                                            data-has-confirmed-yield="{{ $product->recipe && (float) $product->recipe->standard_yield_quantity > 0 && $product->recipe->yield_confirmed_at ? '1' : '0' }}">
+                                        {{ $product->name }} (In Stock: {{ (float)$product->stock_on_hand }} {{ $product->salesUnitFor($product->stock_on_hand) }})
                                     </option>
                                 @endforeach
                             </select>
@@ -170,21 +173,21 @@
                             </div>
                         </div>
 
-                        {{-- TARGET QUANTITY --}}
-                        <div class="col-md-5">
+                        {{-- PLANNED BATCHES --}}
+                        <div class="col-md-4">
                             <label class="form-label fw-bold text-dark">
-                                Target Batch Quantity <span class="text-danger">*</span>
+                                Planned Batches <span class="text-danger">*</span>
                             </label>
                             <div class="input-group">
                                 <input type="number" 
-                                       step="any" 
-                                       min="0.01" 
-                                       name="quantity_produced" 
-                                       id="quantity_produced" 
+                                       step="0.001"
+                                       min="0.001"
+                                       name="batch_count"
+                                       id="batch_count"
                                        class="form-control form-control-lg fw-bold font-size-16" 
                                        placeholder="0.00" 
                                        required>
-                                <span class="input-group-text bg-light fw-semibold text-secondary" id="unitLabel">Units</span>
+                                <span class="input-group-text bg-light fw-semibold text-secondary">batches</span>
                             </div>
 
                             {{-- QUICK INCREMENT CHIPS --}}
@@ -193,8 +196,38 @@
                                 <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-quick-qty" data-add="5">+5</button>
                                 <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-quick-qty" data-add="10">+10</button>
                                 <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 btn-quick-qty" data-add="25">+25</button>
-                                <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 ms-auto btn-set-max" title="Max quantity achievable with pantry stock">Max Possible</button>
+                                <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2 ms-auto btn-set-max" title="Maximum planned batches achievable with pantry stock">Max Possible</button>
                             </div>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-dark">
+                                Expected Output <span class="text-muted fw-normal font-size-11">(from the standard recipe yield)</span>
+                            </label>
+                            <div class="form-control bg-light d-flex align-items-center justify-content-between" style="min-height: 46px;">
+                                <span class="fw-bold text-dark font-size-16" id="expectedOutputValue">0</span>
+                                <span class="badge bg-light text-secondary border" id="expectedOutputUnit">units</span>
+                            </div>
+                            <small class="text-muted font-size-11">This is calculated from planned batches and cannot change ingredient consumption.</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold text-dark">
+                                Actual Good Output <span class="text-danger">*</span>
+                            </label>
+                            <div class="input-group">
+                                <input type="number"
+                                       step="0.01"
+                                       min="0.01"
+                                       name="actual_output_quantity"
+                                       id="actual_output_quantity"
+                                       class="form-control form-control-lg fw-bold font-size-16"
+                                       placeholder="0.00"
+                                       required>
+                                <span class="input-group-text bg-light fw-semibold text-secondary" id="unitLabel">units</span>
+                            </div>
+                            <small class="text-muted font-size-11" id="yieldVarianceHint">Enter the finished product that passed quality checks. Any shortfall is recorded as waste.</small>
                         </div>
                     </div>
 
@@ -215,7 +248,7 @@
                                 <thead class="table-light sticky-top">
                                     <tr class="font-size-12 text-uppercase text-muted">
                                         <th style="min-width: 180px;">Ingredient</th>
-                                        <th class="text-center" style="width: 130px;">Recipe Qty/Unit</th>
+                                        <th class="text-center" style="width: 130px;">Recipe Qty/Batch</th>
                                         <th class="text-center" style="width: 140px;">Total Required</th>
                                         <th class="text-center" style="width: 130px;">Stock Available</th>
                                         <th style="min-width: 180px;">Stock Balance & Usage</th>
@@ -265,7 +298,7 @@
 
                         <button type="submit" id="btnSubmitProduction" class="btn btn-success px-5 py-2 fw-bold font-size-15 shadow-sm" disabled>
                             <i class="bx bx-play-circle me-1 font-size-18 align-middle"></i>
-                            <span id="btnSubmitText">Enter Batch Quantity</span>
+                            <span id="btnSubmitText">Enter Planned Batches</span>
                         </button>
                     </div>
                 </form>
@@ -386,8 +419,13 @@
 
             // DOM Elements
             const productSelect = document.getElementById('product_select');
-            const qtyInput = document.getElementById('quantity_produced');
+            const qtyInput = document.getElementById('batch_count');
+            const actualOutputInput = document.getElementById('actual_output_quantity');
             const unitLabel = document.getElementById('unitLabel');
+            const expectedOutputValue = document.getElementById('expectedOutputValue');
+            const expectedOutputUnit = document.getElementById('expectedOutputUnit');
+            const yieldVarianceHint = document.getElementById('yieldVarianceHint');
+            const recipeSetupMessage = document.getElementById('recipeSetupMessage');
             const productStockBadge = document.getElementById('productStockBadge');
             const ingredientTableBody = document.getElementById('ingredientTableBody');
             const matrixItemsCount = document.getElementById('matrixItemsCount');
@@ -426,6 +464,8 @@
             const btnRefreshStock = document.getElementById('btnRefreshStock');
 
             let currentMaxFeasible = 0;
+            let lastExpectedOutput = 0;
+            let lastProductId = null;
 
             function formatCurrency(val) {
                 return '₦' + Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -433,6 +473,52 @@
 
             function formatNumber(val, decimals = 2) {
                 return Number(val || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: decimals });
+            }
+
+            function formatInputNumber(val) {
+                return Number(val || 0).toFixed(3).replace(/\.?0+$/, '');
+            }
+
+            function unitFor(product, quantity) {
+                return Math.abs(Number(quantity || 0) - 1) < 0.000001
+                    ? (product.sales_unit_singular || 'Unit')
+                    : (product.sales_unit_plural || 'Units');
+            }
+
+            function updateExpectedOutput(product, plannedBatches, forceActualOutput = false) {
+                const expectedOutput = Number((Number(product.standard_yield_quantity || 0) * plannedBatches).toFixed(2));
+                const currentActual = parseFloat(actualOutputInput.value);
+                if (forceActualOutput || Number.isNaN(currentActual) || Math.abs(currentActual - lastExpectedOutput) < 0.000001) {
+                    actualOutputInput.value = expectedOutput > 0 ? formatInputNumber(expectedOutput) : '';
+                }
+
+                lastExpectedOutput = expectedOutput;
+                expectedOutputValue.textContent = formatNumber(expectedOutput, 3);
+                expectedOutputUnit.textContent = unitFor(product, expectedOutput);
+                unitLabel.textContent = unitFor(product, parseFloat(actualOutputInput.value) || expectedOutput);
+
+                const actualOutput = parseFloat(actualOutputInput.value) || 0;
+                const variance = actualOutput - expectedOutput;
+                if (expectedOutput <= 0) {
+                    yieldVarianceHint.textContent = 'Choose planned batches to calculate expected output.';
+                } else if (Math.abs(variance) < 0.000001) {
+                    yieldVarianceHint.textContent = 'Actual output matches the expected standard yield.';
+                } else if (variance < 0) {
+                    yieldVarianceHint.textContent = formatNumber(Math.abs(variance), 3) + ' ' + unitFor(product, Math.abs(variance)) + ' will be recorded as waste.';
+                } else {
+                    yieldVarianceHint.textContent = formatNumber(variance, 3) + ' additional ' + unitFor(product, variance) + ' will be recorded as a positive yield variance.';
+                }
+
+                return expectedOutput;
+            }
+
+            function resetExpectedOutput() {
+                expectedOutputValue.textContent = '0';
+                expectedOutputUnit.textContent = 'units';
+                actualOutputInput.value = '';
+                unitLabel.textContent = 'units';
+                yieldVarianceHint.textContent = 'Enter the finished product that passed quality checks. Any shortfall is recorded as waste.';
+                lastExpectedOutput = 0;
             }
 
             // Core live calculation
@@ -445,19 +531,20 @@
                     renderEmptyTable('Select a product above to display its recipe ingredients.');
                     resetEconomics();
                     updateSubmitButton(false, 'Select a Product');
-                    unitLabel.textContent = 'Units';
+                    resetExpectedOutput();
                     productStockBadge.classList.add('d-none');
                     bottleneckCard.classList.add('d-none');
                     bottleneckNotice.classList.remove('d-none');
                     currentMaxFeasible = 0;
+                    lastProductId = null;
                     return;
                 }
 
                 const product = productionMatrix[productId];
                 if (!product) return;
 
-                const salesUnit = product.sales_unit || 'Units';
-                unitLabel.textContent = salesUnit;
+                const productChanged = lastProductId !== productId;
+                const salesUnit = unitFor(product, product.stock_on_hand);
 
                 productStockBadge.textContent = 'Finished Stock: ' + formatNumber(product.stock_on_hand) + ' ' + salesUnit;
                 productStockBadge.classList.remove('d-none');
@@ -465,7 +552,8 @@
                 // Check recipe existence
                 if (!product.has_recipe || !product.items || product.items.length === 0) {
                     showBannerState('no_recipe');
-                    renderEmptyTable('This product does not have any recipe items configured in the database.');
+                    recipeSetupMessage.textContent = 'This product does not have any ingredients assigned yet. Contact an administrator to add its recipe.';
+                    renderEmptyTable('This product does not have any recipe items configured yet.');
                     resetEconomics();
                     updateSubmitButton(false, 'Recipe Missing (Disabled)');
                     bottleneckCard.classList.add('d-none');
@@ -474,43 +562,79 @@
                     return;
                 }
 
-                matrixItemsCount.textContent = product.items.length + ' Ingredients';
+                if (!product.has_confirmed_yield || Number(product.standard_yield_quantity || 0) <= 0) {
+                    showBannerState('no_recipe');
+                    recipeSetupMessage.textContent = 'This recipe needs a confirmed standard batch yield before production can be recorded. Ask an administrator to review the recipe.';
+                    renderTableRows(product.items, 0);
+                    resetEconomics();
+                    resetExpectedOutput();
+                    updateSubmitButton(false, 'Batch Yield Needs Review');
+                    bottleneckCard.classList.add('d-none');
+                    bottleneckNotice.classList.remove('d-none');
+                    currentMaxFeasible = 0;
+                    lastProductId = productId;
+                    return;
+                }
+
+                matrixItemsCount.textContent = product.items.length + ' ' + (product.items.length === 1 ? 'Ingredient' : 'Ingredients');
 
                 // Calculate maximum feasible batch output across all ingredients
                 let maxFeasibleBatch = Infinity;
                 let bottleneckItem = null;
+                let hasInvalidFormulaItem = false;
 
                 product.items.forEach(item => {
-                    const basePerUnit = item.base_qty_per_unit || 0;
+                    const basePerBatch = item.base_qty_per_batch || 0;
                     const available = item.stock_available || 0;
 
-                    if (basePerUnit > 0) {
-                        const canMake = Math.floor(available / basePerUnit);
+                    if (basePerBatch > 0) {
+                        const canMake = Math.floor((available / basePerBatch) * 1000) / 1000;
                         if (canMake < maxFeasibleBatch) {
                             maxFeasibleBatch = canMake;
                             bottleneckItem = item;
                         }
+                    } else {
+                        hasInvalidFormulaItem = true;
+                        maxFeasibleBatch = 0;
+                        bottleneckItem = item;
                     }
                 });
 
                 if (maxFeasibleBatch === Infinity) maxFeasibleBatch = 0;
                 currentMaxFeasible = maxFeasibleBatch;
 
+                if (hasInvalidFormulaItem) {
+                    showBannerState('no_recipe');
+                    recipeSetupMessage.textContent = 'This recipe has an ingredient quantity that needs review before production can be recorded. Ask an administrator to correct the recipe.';
+                    renderTableRows(product.items, 0);
+                    resetEconomics();
+                    resetExpectedOutput();
+                    updateSubmitButton(false, 'Recipe Needs Review');
+                    bottleneckCard.classList.add('d-none');
+                    bottleneckNotice.classList.remove('d-none');
+                    currentMaxFeasible = 0;
+                    lastProductId = productId;
+                    return;
+                }
+
                 // Update bottleneck card
                 if (bottleneckItem) {
                     bottleneckCard.classList.remove('d-none');
                     bottleneckNotice.classList.add('d-none');
                     bottleneckName.textContent = bottleneckItem.name;
-                    bottleneckMax.textContent = formatNumber(maxFeasibleBatch) + ' ' + salesUnit;
+                    bottleneckMax.textContent = formatNumber(maxFeasibleBatch, 3) + ' ' + (maxFeasibleBatch === 1 ? 'batch' : 'batches');
                     bottleneckText.textContent = 'Limited by ' + bottleneckItem.name + ' (' + formatNumber(bottleneckItem.stock_available) + ' ' + bottleneckItem.base_unit + ' in stock).';
                 }
 
-                // If quantity is 0 or negative
+                const expectedOutput = updateExpectedOutput(product, enteredQty, productChanged);
+                lastProductId = productId;
+
+                // If planned batches are not yet entered
                 if (enteredQty <= 0) {
                     showBannerState('placeholder');
                     renderTableRows(product.items, 0);
                     resetEconomics();
-                    updateSubmitButton(false, 'Enter Quantity to Produce');
+                    updateSubmitButton(false, 'Enter Planned Batches');
                     return;
                 }
 
@@ -520,7 +644,7 @@
                 let totalBatchCost = 0;
 
                 const evaluatedItems = product.items.map(item => {
-                    const required = (item.base_qty_per_unit || 0) * enteredQty;
+                    const required = (item.base_qty_per_batch || 0) * enteredQty;
                     const available = item.stock_available || 0;
                     const remaining = available - required;
                     const isShort = remaining < 0;
@@ -551,13 +675,14 @@
                 // Economics calculations (if enabled)
                 if (econBatchCost) {
                     const sellingPrice = product.selling_price || 0;
-                    const totalRevenue = sellingPrice * enteredQty;
+                    const actualOutput = parseFloat(actualOutputInput.value) || 0;
+                    const totalRevenue = sellingPrice * actualOutput;
                     const grossProfit = totalRevenue - totalBatchCost;
                     const marginPct = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : '0.0';
-                    const unitCost = enteredQty > 0 ? (totalBatchCost / enteredQty) : 0;
+                    const unitCost = actualOutput > 0 ? (totalBatchCost / actualOutput) : 0;
 
                     econBatchCost.textContent = formatCurrency(totalBatchCost);
-                    if (econUnitCost) econUnitCost.textContent = formatCurrency(unitCost) + ' / ' + salesUnit;
+                    if (econUnitCost) econUnitCost.textContent = formatCurrency(unitCost) + ' / ' + unitFor(product, 1);
                     if (econRetailValue) econRetailValue.textContent = formatCurrency(totalRevenue);
                     if (econGrossProfit) {
                         econGrossProfit.textContent = formatCurrency(grossProfit);
@@ -579,14 +704,20 @@
                 // Update Feasibility Banner & Submit Button
                 if (!hasDeficit) {
                     showBannerState('ready');
-                    readyMessage.textContent = 'All ' + product.items.length + ' required ingredients are in stock for ' + formatNumber(enteredQty) + ' ' + salesUnit + '.';
-                    readyMaxOutput.textContent = formatNumber(maxFeasibleBatch) + ' ' + salesUnit;
-                    updateSubmitButton(true, 'Produce ' + formatNumber(enteredQty) + ' ' + salesUnit);
+                    readyMessage.textContent = 'All ' + product.items.length + ' required ingredients are in stock for ' + formatNumber(enteredQty, 3) + ' planned ' + (enteredQty === 1 ? 'batch' : 'batches') + ' (' + formatNumber(expectedOutput, 3) + ' expected ' + unitFor(product, expectedOutput) + ').';
+                    readyMaxOutput.textContent = formatNumber(maxFeasibleBatch, 3) + ' ' + (maxFeasibleBatch === 1 ? 'Batch' : 'Batches');
+                    const actualOutput = parseFloat(actualOutputInput.value) || 0;
+                    updateSubmitButton(
+                        actualOutput > 0,
+                        actualOutput > 0
+                            ? 'Record ' + formatNumber(enteredQty, 3) + ' Planned ' + (enteredQty === 1 ? 'Batch' : 'Batches')
+                            : 'Enter Actual Good Output'
+                    );
                 } else {
                     showBannerState('blocked');
                     blockedShortageBadge.textContent = deficitCount + ' ' + (deficitCount === 1 ? 'Resource Deficit' : 'Resources Deficit');
-                    blockedMessage.textContent = 'Stock deficit detected on ' + deficitCount + ' ingredient(s). Replenishment is required to bake ' + formatNumber(enteredQty) + ' ' + salesUnit + '.';
-                    blockedMaxOutput.textContent = formatNumber(maxFeasibleBatch) + ' ' + salesUnit;
+                    blockedMessage.textContent = 'Stock deficit detected on ' + deficitCount + ' ingredient(s). Replenishment is required for ' + formatNumber(enteredQty, 3) + ' planned ' + (enteredQty === 1 ? 'batch' : 'batches') + '.';
+                    blockedMaxOutput.textContent = formatNumber(maxFeasibleBatch, 3) + ' ' + (maxFeasibleBatch === 1 ? 'Batch' : 'Batches');
                     updateSubmitButton(false, 'Cannot Produce — ' + deficitCount + ' Shortage(s)');
                 }
             }
@@ -636,7 +767,7 @@
 
                 let html = '';
                 items.forEach(item => {
-                    const required = enteredQty > 0 ? (item.required !== undefined ? item.required : (item.base_qty_per_unit * enteredQty)) : 0;
+                    const required = enteredQty > 0 ? (item.required !== undefined ? item.required : (item.base_qty_per_batch * enteredQty)) : 0;
                     const available = item.stock_available || 0;
                     const remaining = available - required;
                     const isShort = enteredQty > 0 && remaining < 0;
@@ -689,7 +820,7 @@
                                         <div class="progress-bar ${progressClass}" role="progressbar" style="width: ${pctUsed}%;" aria-valuenow="${pctUsed}" aria-valuemin="0" aria-valuemax="100"></div>
                                     </div>
                                 ` : `
-                                    <span class="text-muted font-size-11">Enter quantity to audit balance</span>
+                                    <span class="text-muted font-size-11">Enter planned batches to audit balance</span>
                                 `}
                             </td>
                         </tr>
@@ -753,6 +884,8 @@
             productSelect.addEventListener('change', recalculateFeasibility);
             qtyInput.addEventListener('input', recalculateFeasibility);
             qtyInput.addEventListener('change', recalculateFeasibility);
+            actualOutputInput.addEventListener('input', recalculateFeasibility);
+            actualOutputInput.addEventListener('change', recalculateFeasibility);
 
             // Reset form button
             document.getElementById('btnResetForm').addEventListener('click', function() {

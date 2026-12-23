@@ -57,7 +57,7 @@
                                 <span>SKU/ID: <strong class="text-dark">#{{ $product->id }}</strong></span>
                                 <span class="opacity-50">•</span>
                                 <span class="badge bg-light text-secondary border font-size-10 text-uppercase fw-semibold px-2">
-                                    {{ $product->sales_unit }}
+                                    {{ $product->sales_unit_singular }}
                                 </span>
                             </div>
                         </div>

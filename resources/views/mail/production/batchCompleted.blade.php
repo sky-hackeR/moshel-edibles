@@ -1,6 +1,12 @@
 @extends('mail.layout.mail')
 
-@section('preheader', 'Production batch completed: ' . number_format($production->quantity) . ' ' . $production->product->sales_unit . ' of ' . $production->product->name)
+@php
+    $actualOutput = $production->actual_output_quantity;
+    $unitSource = $production->product_unit_snapshot ?? $production->product->sales_unit ?? 'Unit';
+    $outputUnit = \App\Support\SalesUnit::forQuantity($unitSource, $actualOutput);
+@endphp
+
+@section('preheader', 'Production batch completed: ' . number_format($actualOutput, 3) . ' ' . $outputUnit . ' of ' . $production->product->name)
 
 @section('content')
     <div style="text-align: center; margin-bottom: 24px;">
@@ -13,7 +19,7 @@
     <div style="background-color: #fbf6fc; border-radius: 12px; padding: 22px; margin-bottom: 24px; border: 1px solid #ebddec; text-align: center;">
         <p style="margin: 0 0 4px; color: #6c5a70; font-size: 11px; text-transform: uppercase; font-weight: 700; letter-spacing: 0.8px;">Total Units Produced</p>
         <h1 style="margin: 0 0 4px; color: #581a62; font-size: 32px; font-weight: 800; letter-spacing: -0.5px;">
-            {{ number_format($production->quantity) }} <span style="font-size: 16px; font-weight: 600; color: #ce278c;">{{ $production->product->sales_unit }}</span>
+            {{ rtrim(rtrim(number_format($actualOutput, 3, '.', ''), '0'), '.') }} <span style="font-size: 16px; font-weight: 600; color: #ce278c;">{{ $outputUnit }}</span>
         </h1>
         <p style="margin: 0; color: #2a172e; font-weight: 700; font-size: 16px;">{{ $production->product->name }}</p>
     </div>

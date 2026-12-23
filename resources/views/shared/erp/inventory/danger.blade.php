@@ -208,7 +208,8 @@
                                 $qty = (float) $item->stock_on_hand;
                                 $priceOrCost = (float) $item->selling_price;
                                 $stockValue = $qty * $priceOrCost;
-                                $unitSymbol = $item->sales_unit ?: 'Unit';
+                                $unitSymbol = $item->sales_unit_singular;
+                                $quantityUnit = $item->salesUnitFor($qty);
                                 $threshold = 10;
                                 $avatarColor = 'background: #eef2ff; color: #4338ca;';
                             } else {
@@ -217,6 +218,7 @@
                                 $stockValue = $qty * $priceOrCost;
                                 $threshold = $item->effective_reorder_level;
                                 $unitSymbol = $item->baseUnit ? ($item->baseUnit->symbol ?: $item->baseUnit->name) : 'unit';
+                                $quantityUnit = $unitSymbol;
                                 $unitType = $item->baseUnit->unit_type ?? 'dimension';
                                 $avatarColor = match($unitType) {
                                     'mass' => 'background: #fef3c7; color: #b45309;',
@@ -258,15 +260,15 @@
                             <td class="py-2">
                                 @if($qty > $threshold)
                                     <span class="badge bg-soft-success text-success font-size-12 px-2.5 py-1 rounded-pill">
-                                        <i class="bx bx-check-circle me-1"></i> {{ $qty }} {{ $unitSymbol }}
+                                        <i class="bx bx-check-circle me-1"></i> {{ $qty }} {{ $quantityUnit }}
                                     </span>
                                 @elseif($qty > 0)
                                     <span class="badge bg-soft-warning text-warning font-size-12 px-2.5 py-1 rounded-pill">
-                                        <i class="bx bx-error me-1"></i> {{ $qty }} {{ $unitSymbol }} (Low)
+                                        <i class="bx bx-error me-1"></i> {{ $qty }} {{ $quantityUnit }} (Low)
                                     </span>
                                 @else
                                     <span class="badge bg-soft-secondary text-muted font-size-11 px-2.5 py-1 rounded-pill">
-                                        0 {{ $unitSymbol }} (Depleted)
+                                        0 {{ $quantityUnit }} (Depleted)
                                     </span>
                                 @endif
                             </td>

@@ -219,7 +219,7 @@
                             {{-- SALES UNIT --}}
                             <td>
                                 <span class="badge rounded-pill bg-light text-dark border px-2.5 py-1 font-size-11">
-                                    {{ $product->sales_unit }}
+                                    {{ $product->sales_unit_singular }}
                                 </span>
                             </td>
 
@@ -227,14 +227,14 @@
                             <td>
                                 @if($qty > 0)
                                     <div class="fw-bold font-size-13 text-success">
-                                        {{ number_format($qty, 0) }} <span class="font-size-11 text-muted fw-normal">{{ $product->sales_unit }}</span>
+                                        {{ number_format($qty, 0) }} <span class="font-size-11 text-muted fw-normal">{{ $product->salesUnitFor($qty) }}</span>
                                     </div>
                                     <small class="text-success font-size-11">
                                         <i class="bx bx-check-circle me-1"></i>In Stock
                                     </small>
                                 @else
                                     <div class="fw-bold font-size-13 text-danger">
-                                        0 <span class="font-size-11 text-muted fw-normal">{{ $product->sales_unit }}</span>
+                                        0 <span class="font-size-11 text-muted fw-normal">{{ $product->salesUnitFor(0) }}</span>
                                     </div>
                                     <small class="text-danger font-size-11">
                                         <i class="bx bx-error-circle me-1"></i>Out of Stock
@@ -247,7 +247,7 @@
                                 <div class="fw-bold font-size-13 text-dark">
                                     ₦{{ number_format($price, 2) }}
                                 </div>
-                                <small class="text-muted font-size-11">per {{ $product->sales_unit }}</small>
+                                <small class="text-muted font-size-11">per {{ $product->sales_unit_singular }}</small>
                             </td>
 
                             {{-- STOCK VALUATION --}}

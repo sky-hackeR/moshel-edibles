@@ -220,11 +220,14 @@
                                 ? (optional($openingStock->product)->name ?? 'Deleted Product')
                                 : (optional($openingStock->ingredient)->name ?? 'Deleted Ingredient');
                             $unitLabel = $isProduct 
-                                ? (optional($openingStock->product)->sales_unit ?? 'Units')
+                                ? (optional($openingStock->product)->salesUnitFor($openingStock->quantity) ?? 'Units')
                                 : (optional(optional($openingStock->ingredient)->baseUnit)->symbol ?? 'base units');
                             $unitRate = $isProduct
                                 ? (float) (optional($openingStock->product)->selling_price ?? 0)
                                 : (float) $openingStock->average_cost;
+                            $unitRateLabel = $isProduct
+                                ? (optional($openingStock->product)->sales_unit_singular ?? 'Unit')
+                                : $unitLabel;
                             $totalValuation = calculateOpeningValuation($openingStock);
                         @endphp
                         <tr>
@@ -268,7 +271,7 @@
                             <td>
                                 <strong class="text-dark font-size-13 d-block">₦{{ number_format($totalValuation, 2) }}</strong>
                                 <small class="text-muted font-size-11">
-                                    @ ₦{{ number_format($unitRate, $isProduct ? 2 : 4) }} / {{ $unitLabel }}
+                                    @ ₦{{ number_format($unitRate, $isProduct ? 2 : 4) }} / {{ $unitRateLabel }}
                                 </small>
                             </td>
 

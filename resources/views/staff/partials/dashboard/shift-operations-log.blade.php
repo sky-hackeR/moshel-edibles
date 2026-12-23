@@ -157,7 +157,7 @@
                                             </div>
                                             <div>
                                                 <strong class="text-dark font-size-13">{{ $prod->product->name ?? 'Commercial Product' }}</strong>
-                                                <small class="text-muted d-block font-size-11">Sales Unit: {{ $prod->product->sales_unit ?? 'Units' }}</small>
+                                                <small class="text-muted d-block font-size-11">Sales Unit: {{ $prod->product?->sales_unit_singular ?? 'Unit' }}</small>
                                             </div>
                                         </div>
                                     </td>

@@ -37,13 +37,13 @@
             <tr>
                 <th scope="row">Previous Stock</th>
                 <td style="color: #6c5a70; font-weight: 600;">
-                    {{ number_format($previousStock, 2) }} {{ $salesUnit }}
+                    {{ number_format($previousStock, 2) }} {{ $previousSalesUnit }}
                 </td>
             </tr>
             <tr>
                 <th scope="row">New Stock on Hand</th>
                 <td style="font-weight: 800; color: #b91c1c;">
-                    0.00 {{ $salesUnit }} <span style="font-size: 11px; font-weight: 600; text-transform: uppercase;">(Depleted)</span>
+                    0.00 {{ $newStockSalesUnit }} <span style="font-size: 11px; font-weight: 600; text-transform: uppercase;">(Depleted)</span>
                 </td>
             </tr>
             <tr>

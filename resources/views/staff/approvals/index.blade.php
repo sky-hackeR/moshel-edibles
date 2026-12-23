@@ -146,7 +146,7 @@
                         <select name="product_item_id" class="form-select">
                             <option value="">Select a product...</option>
                             @foreach($clearableProducts as $product)
-                                <option value="{{ $product->id }}">{{ $product->name }} — {{ number_format((float) $product->stock_on_hand, 3) }} {{ $product->sales_unit }}</option>
+                                <option value="{{ $product->id }}">{{ $product->name }} — {{ number_format((float) $product->stock_on_hand, 3) }} {{ $product->salesUnitFor($product->stock_on_hand) }}</option>
                             @endforeach
                         </select>
                     </div>

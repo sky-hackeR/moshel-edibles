@@ -10,7 +10,8 @@ class StockCleared extends QueuedMailable
     public $productName;
     public $previousStock;
     public $newStock;
-    public $salesUnit;
+    public $previousSalesUnit;
+    public $newStockSalesUnit;
     public $user;
     public $reason;
     public $notes;
@@ -36,7 +37,8 @@ class StockCleared extends QueuedMailable
         $this->productName = $product ? $product->name : 'All Catalog Products';
         $this->previousStock = $previousStock;
         $this->newStock = 0;
-        $this->salesUnit = $product ? $product->sales_unit : 'Units';
+        $this->previousSalesUnit = $product ? $product->salesUnitFor($previousStock) : 'Units';
+        $this->newStockSalesUnit = $product ? $product->salesUnitFor($this->newStock) : 'Units';
         $this->user = $user;
         $this->reason = $reason;
         $this->notes = $notes;

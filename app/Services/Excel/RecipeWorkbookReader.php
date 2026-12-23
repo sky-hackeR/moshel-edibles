@@ -74,9 +74,13 @@ class RecipeWorkbookReader
         // The first product-scoped workbook put action/notes beside the recipe
         // name. Keep accepting it after moving the metadata into full-width
         // rows so existing downloads remain uploadable.
+        $isYieldLayout = $headerRow >= 10;
         $isCurrentLayout = $headerRow >= 9;
-        $action = trim((string) ($sheet->getCell($isCurrentLayout ? 'B5' : 'D3')->getCalculatedValue() ?? ''));
-        $notes = trim((string) ($sheet->getCell($isCurrentLayout ? 'B6' : 'B4')->getCalculatedValue() ?? ''));
+        $standardYield = $isYieldLayout
+            ? trim((string) ($sheet->getCell('B4')->getCalculatedValue() ?? ''))
+            : '';
+        $action = trim((string) ($sheet->getCell($isYieldLayout ? 'B6' : ($isCurrentLayout ? 'B5' : 'D3'))->getCalculatedValue() ?? ''));
+        $notes = trim((string) ($sheet->getCell($isYieldLayout ? 'B7' : ($isCurrentLayout ? 'B6' : 'B4'))->getCalculatedValue() ?? ''));
 
         $rows = [];
         foreach ($rawRows as $excelRow => $rawRow) {
@@ -93,6 +97,7 @@ class RecipeWorkbookReader
             $row['product_name'] = $productName;
             $row['recipe_name'] = $recipeName;
             $row['recipe_notes'] = $notes;
+            $row['standard_batch_yield'] = $standardYield;
             $row['_excel_row'] = (int) $excelRow;
             $row['_excel_sheet'] = $sheet->getTitle();
             $row['_excel_ref'] = $sheet->getTitle() . '!' . $excelRow;

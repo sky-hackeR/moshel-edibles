@@ -7,6 +7,9 @@
             return ((float)$item->base_quantity) * ((float)($item->ingredient->inventory->average_cost ?? 0));
         });
         $sellingPrice = (float)($recipe->product->selling_price ?? 0);
+        $standardYield = (float) ($recipe->standard_yield_quantity ?? 0);
+        $yieldUnit = $recipe->product?->salesUnitFor($standardYield ?: 2) ?? 'Units';
+        $costPerFinishedUnit = $standardYield > 0 ? $estCost / $standardYield : null;
     @endphp
 
     {{-- 1. VIEW RECIPE MODAL --}}
@@ -57,40 +60,40 @@
                                 <span class="fw-bold text-dark font-size-14">
                                     ₦{{ number_format($sellingPrice, 2) }}
                                 </span>
-                                <small class="text-muted font-size-10 d-block">/ {{ $recipe->product->sales_unit ?? 'unit' }}</small>
+                                <small class="text-muted font-size-10 d-block">/ {{ $recipe->product?->sales_unit_singular ?? 'Unit' }}</small>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-3">
                             <div class="p-2.5 bg-light rounded-3 border h-100 text-center">
-                                <small class="text-muted font-size-11 text-uppercase fw-semibold d-block">Est. Material Cost</small>
+                                <small class="text-muted font-size-11 text-uppercase fw-semibold d-block">Batch Material Cost</small>
                                 <span class="fw-bold text-dark font-size-14">
                                     ₦{{ number_format($estCost, 2) }}
                                 </span>
-                                <small class="text-muted font-size-10 d-block">Based on avg costing</small>
+                                <small class="text-muted font-size-10 d-block">For one standard batch</small>
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-3">
                             <div class="p-2.5 bg-success-subtle rounded-3 border border-success-subtle h-100 text-center">
-                                <small class="text-success font-size-11 text-uppercase fw-bold d-block">Est. Gross Margin</small>
-                                @if($sellingPrice > $estCost && $estCost > 0)
-                                    @php $profit = $sellingPrice - $estCost; $margin = round(($profit / $sellingPrice) * 100, 1); @endphp
-                                    <span class="fw-bold text-success font-size-14">
-                                        ₦{{ number_format($profit, 2) }}
-                                    </span>
-                                    <small class="text-success font-size-10 d-block fw-semibold">{{ $margin }}% margin</small>
+                                <small class="text-success font-size-11 text-uppercase fw-bold d-block">Standard Batch Yield</small>
+                                @if($standardYield > 0)
+                                    <span class="fw-bold text-success font-size-14">{{ rtrim(rtrim(number_format($standardYield, 3, '.', ''), '0'), '.') }} {{ $yieldUnit }}</span>
+                                    <small class="text-success font-size-10 d-block fw-semibold">Expected good output</small>
                                 @else
                                     <span class="fw-bold text-muted font-size-13">—</span>
-                                    <small class="text-muted font-size-10 d-block">Awaiting costs</small>
+                                    <small class="text-muted font-size-10 d-block">Needs owner review</small>
                                 @endif
                             </div>
                         </div>
                         <div class="col-sm-6 col-md-3">
                             <div class="p-2.5 bg-light rounded-3 border h-100 text-center">
-                                <small class="text-muted font-size-11 text-uppercase fw-semibold d-block">BOM Components</small>
-                                <span class="fw-bold text-primary font-size-14">
-                                    {{ $recipe->items->count() }} {{ Str::plural('Item', $recipe->items->count()) }}
-                                </span>
-                                <small class="text-muted font-size-10 d-block">Raw material inputs</small>
+                                <small class="text-muted font-size-11 text-uppercase fw-semibold d-block">Est. Cost / Finished Unit</small>
+                                @if($costPerFinishedUnit !== null)
+                                    <span class="fw-bold text-primary font-size-14">₦{{ number_format($costPerFinishedUnit, 2) }}</span>
+                                    <small class="text-muted font-size-10 d-block">Based on standard yield</small>
+                                @else
+                                    <span class="fw-bold text-muted font-size-13">—</span>
+                                    <small class="text-muted font-size-10 d-block">Yield is required</small>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -188,14 +191,22 @@
 
                     <div class="modal-body p-4">
                         <div class="row g-3 mb-4">
-                            <div class="col-md-8">
+                            <div class="col-md-6">
                                 <label class="form-label fw-semibold font-size-12 text-dark mb-1">Recipe Name <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light text-muted border-end-0"><i class="bx bx-tag"></i></span>
                                     <input type="text" name="name" class="form-control border-start-0 font-size-13" value="{{ $recipe->name }}" required>
                                 </div>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-3">
+                                <label class="form-label fw-semibold font-size-12 text-dark mb-1">Standard Batch Yield <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="number" step="0.01" min="0.01" name="standard_yield_quantity" class="form-control font-size-13" value="{{ $recipe->standard_yield_quantity }}" required>
+                                    <span class="input-group-text bg-light text-muted">{{ $recipe->product->sales_unit_singular }}</span>
+                                </div>
+                                <small class="text-muted font-size-10 d-block mt-1">Good output from one batch</small>
+                            </div>
+                            <div class="col-md-3">
                                 <label class="form-label fw-semibold font-size-12 text-dark mb-1">Status</label>
                                 <div class="p-2.5 bg-light rounded-3 border">
                                     <div class="form-check form-switch mb-0 d-flex align-items-center justify-content-between p-0">

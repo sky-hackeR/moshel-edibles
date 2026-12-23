@@ -26,7 +26,7 @@
                                 @foreach($products as $product)
                                     @if(!$product->recipe)
                                         <option value="{{ $product->id }}">
-                                            {{ $product->name }} (Sales Unit: {{ $product->sales_unit }})
+                                            {{ $product->name }} (Sales Unit: {{ $product->sales_unit_singular }})
                                         </option>
                                     @endif
                                 @endforeach
@@ -40,6 +40,15 @@
                                 <span class="input-group-text bg-light text-muted border-end-0"><i class="bx bx-tag"></i></span>
                                 <input type="text" name="name" class="form-control border-start-0 font-size-13" placeholder="e.g. Standard Batch Formula" required>
                             </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label fw-semibold font-size-12 text-dark mb-1">Standard Batch Yield <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" step="0.01" min="0.01" name="standard_yield_quantity" class="form-control font-size-13" placeholder="e.g. 24" required>
+                                <span class="input-group-text bg-light text-muted">finished units</span>
+                            </div>
+                            <small class="text-muted font-size-11 mt-1 d-block">The exact good output this ingredient formula normally produces in one batch.</small>
                         </div>
 
                         <div class="col-12">

@@ -8,6 +8,7 @@ use App\Models\IdempotencyKey;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -25,7 +26,16 @@ class IdempotencyService
     ): array {
         $key = trim((string) ($request->header('Idempotency-Key') ?: $request->input('idempotency_key')));
         if ($key === '' || strlen($key) > 191) {
-            throw ValidationException::withMessages(['idempotency_key' => 'A valid idempotency key is required.']);
+            Log::warning('Idempotency claim rejected because the request key was missing or too long.', [
+                'scope' => $scope,
+                'has_header_key' => $request->header('Idempotency-Key') !== null,
+                'has_body_key' => $request->filled('idempotency_key'),
+                'key_length' => strlen($key),
+            ]);
+
+            throw ValidationException::withMessages([
+                'idempotency_key' => 'We could not safely confirm this request. Please refresh the page and try again.',
+            ]);
         }
 
         $requestHash = hash('sha256', json_encode($request->except(['_token', 'idempotency_key']), JSON_UNESCAPED_SLASHES));

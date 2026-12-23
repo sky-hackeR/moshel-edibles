@@ -65,6 +65,11 @@ class RecipeController extends Controller
         $validator = Validator::make($request->all(), [
             'product_id' => 'required|exists:products,id|unique:recipes,product_id',
             'name'       => 'required',
+            'standard_yield_quantity' => ['required', 'numeric', 'min:0.01', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 2)) > 0.0000001) {
+                    $fail('Standard batch yield may use at most two decimal places.');
+                }
+            }],
             'items'      => 'required|array|min:1',
             'items.*.ingredient_id' => 'required|exists:ingredients,id',
             'items.*.unit_id'       => 'required|exists:units,id',
@@ -81,6 +86,8 @@ class RecipeController extends Controller
                 $recipe = Recipe::create([
                     'product_id' => $request->product_id,
                     'name'       => $request->name,
+                    'standard_yield_quantity' => $request->standard_yield_quantity,
+                    'yield_confirmed_at' => now(),
                     'note'       => $request->note,
                     'is_active'  => true,
                 ]);
@@ -165,6 +172,11 @@ class RecipeController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name'  => 'required',
+            'standard_yield_quantity' => ['required', 'numeric', 'min:0.01', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 2)) > 0.0000001) {
+                    $fail('Standard batch yield may use at most two decimal places.');
+                }
+            }],
             'items' => 'required|array|min:1',
             'items.*.ingredient_id' => 'required|exists:ingredients,id',
             'items.*.unit_id'       => 'required|exists:units,id',
@@ -180,6 +192,8 @@ class RecipeController extends Controller
         try {
             $recipe->update([
                 'name'      => $request->name,
+                'standard_yield_quantity' => $request->standard_yield_quantity,
+                'yield_confirmed_at' => now(),
                 'note'      => $request->note,
                 'is_active' => $request->has('is_active'),
             ]);

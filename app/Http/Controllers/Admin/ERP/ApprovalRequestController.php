@@ -80,7 +80,7 @@ class ApprovalRequestController extends Controller
                     $payloadUpdates = [
                         'item_name' => $product->name,
                         'previous_quantity' => $previousQuantity,
-                        'unit' => $product->sales_unit ?: 'units',
+                        'unit' => $product->salesUnitFor($previousQuantity),
                     ];
                 } elseif ($approval->action === 'inventory.ingredient.clear') {
                     $ingredient = Ingredient::with('baseUnit')->findOrFail($approval->payload['item_id'] ?? 0);
