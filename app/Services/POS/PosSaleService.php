@@ -2,6 +2,8 @@
 
 namespace App\Services\POS;
 
+use App\Exceptions\IdempotencyConflictException;
+use App\Models\IdempotencyKey;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -14,13 +16,32 @@ class PosSaleService
 {
     public function process(Request $request, $user, string $userType, IdempotencyService $idempotency): array
     {
-        $record = $idempotency->claim($request, "pos:{$userType}:{$user->id}");
-        if ($record->status === 'completed') {
+        $claim = $idempotency->claim($request, "pos:{$userType}:{$user->id}");
+        $record = $claim['record'];
+        if ($claim['state'] === 'completed') {
             return [Sale::findOrFail($record->resource_id), true];
         }
+        $leaseToken = $claim['lease_token'];
 
         try {
-            $sale = DB::transaction(function () use ($request, $user, $userType, $record, $idempotency) {
+            [$sale, $replayed] = DB::transaction(function () use ($request, $user, $userType, $record, $leaseToken, $idempotency) {
+                $lockedKey = IdempotencyKey::query()
+                    ->whereKey($record->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($lockedKey->status === 'completed') {
+                    return [Sale::findOrFail($lockedKey->resource_id), true];
+                }
+
+                if ($lockedKey->status !== 'processing' || !hash_equals((string) $lockedKey->lease_token, $leaseToken)) {
+                    throw new IdempotencyConflictException(
+                        $lockedKey->scope,
+                        $lockedKey->key,
+                        $lockedKey->resource_id ? (int) $lockedKey->resource_id : null
+                    );
+                }
+
                 $quantities = collect($request->input('cart_items', []))
                     ->groupBy('product_id')
                     ->map(fn ($items) => (float) $items->sum('quantity'));
@@ -80,14 +101,21 @@ class PosSaleService
                     ]);
                 }
 
-                $idempotency->complete($record, $sale->id, ['reference_no' => $sale->reference_no]);
-                return $sale;
+                if (!$idempotency->complete($lockedKey, $leaseToken, $sale->id, ['reference_no' => $sale->reference_no])) {
+                    throw new IdempotencyConflictException(
+                        $lockedKey->scope,
+                        $lockedKey->key,
+                        $lockedKey->resource_id ? (int) $lockedKey->resource_id : null
+                    );
+                }
+
+                return [$sale, false];
             }, 3);
         } catch (\Throwable $e) {
-            $idempotency->fail($record);
+            $idempotency->releaseWithoutResource($record, $leaseToken);
             throw $e;
         }
 
-        return [$sale, false];
+        return [$sale, $replayed];
     }
 }

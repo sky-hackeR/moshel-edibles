@@ -3,12 +3,15 @@
 namespace Tests\Feature\Store;
 
 use App\Models\Customer;
+use App\Models\IdempotencyKey;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Notifications\CustomerOrderConfirmed;
+use App\Services\Idempotency\IdempotencyService;
 use App\Services\Paystack\PaystackService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Mockery;
@@ -211,6 +214,81 @@ class CheckoutPaymentTest extends TestCase
         $this->assertSame(10.0, (float) $sale->total_amount);
         $this->assertSame(1500.0, (float) $sale->shipping_fee);
         $this->assertSame(1510.0, (float) $sale->payable_amount);
+    }
+
+    public function test_checkout_attaches_the_pending_sale_to_its_key_before_paystack_is_called()
+    {
+        $customer = Customer::create([
+            'name' => 'Lease Protected Customer',
+            'email' => 'lease-checkout@example.test',
+            'password' => bcrypt('test-password'),
+        ]);
+        $product = Product::create([
+            'name' => 'Lease Protected Product',
+            'slug' => 'lease-protected-product',
+            'selling_price' => 1200,
+            'stock_on_hand' => 2,
+            'is_active' => true,
+        ]);
+        $key = 'checkout-lease-key';
+        session(['store_cart' => [$product->id => 1]]);
+
+        $gateway = Mockery::mock(PaystackService::class);
+        $gateway->shouldReceive('initialize')
+            ->once()
+            ->andReturnUsing(function () use ($customer, $key) {
+                $record = IdempotencyKey::where('scope', 'checkout:customer:' . $customer->id)
+                    ->where('key', $key)
+                    ->firstOrFail();
+                $this->assertSame('processing', $record->status);
+                $this->assertNotNull($record->resource_id);
+                $this->assertSame('pending_payment', Sale::findOrFail($record->resource_id)->order_status);
+
+                return [
+                    'authorization_url' => 'https://paystack.example/authorize',
+                    'reference' => 'MOS-LEASE-PAYSTACK',
+                ];
+            });
+        $this->app->instance(PaystackService::class, $gateway);
+
+        $this->actingAs($customer, 'customer')
+            ->post(route('store.checkout.initialize'), [
+                'delivery_address' => '2 Lease Safe Street, Lagos',
+                'delivery_phone' => '08000000001',
+                'idempotency_key' => $key,
+            ])
+            ->assertRedirect('https://paystack.example/authorize');
+
+        $record = IdempotencyKey::where('scope', 'checkout:customer:' . $customer->id)
+            ->where('key', $key)
+            ->firstOrFail();
+        $this->assertSame('completed', $record->status);
+        $this->assertNotNull($record->resource_id);
+    }
+
+    public function test_processing_checkout_with_an_attached_sale_resumes_that_sale_without_creating_another_one()
+    {
+        [$customer, $product, $sale] = $this->createSale(2);
+        $key = 'resume-existing-checkout';
+        $payload = [
+            'delivery_address' => 'Test Address',
+            'delivery_phone' => '08000000000',
+            'idempotency_key' => $key,
+        ];
+        $claim = app(IdempotencyService::class)->claim(
+            Request::create('/checkout', 'POST', $payload),
+            'checkout:customer:' . $customer->id,
+            180,
+            false
+        );
+        $this->assertTrue(app(IdempotencyService::class)->attachResource($claim['record'], $claim['lease_token'], $sale->id));
+
+        $response = $this->actingAs($customer, 'customer')
+            ->withSession(['store_cart' => [$product->id => 1]])
+            ->post(route('store.checkout.initialize'), $payload);
+
+        $response->assertRedirect(route('customer.account.orders.show', $sale->reference_no));
+        $this->assertSame(1, Sale::count());
     }
 
     private function createSale(int $stock): array

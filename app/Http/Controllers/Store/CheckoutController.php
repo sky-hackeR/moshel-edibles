@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Store;
 use App\Http\Controllers\Controller;
 use App\Mail\Store\OrderReceived;
 use App\Jobs\DispatchOutboxMessage;
+use App\Exceptions\IdempotencyConflictException;
+use App\Exceptions\IdempotencyPayloadMismatchException;
+use App\Models\IdempotencyKey;
 use App\Models\OutboxMessage;
 use App\Models\Sale;
 use App\Models\SaleItem;
@@ -82,59 +85,81 @@ class CheckoutController extends Controller
             $request->merge(['idempotency_key' => (string) Str::uuid()]);
         }
 
-        $idempotencyRecord = $idempotency->claim($request, 'checkout:customer:' . auth('customer')->id());
-        if ($idempotencyRecord->status === 'completed') {
-            $previous = $idempotencyRecord->response ?? [];
-            if (!empty($previous['authorization_url'])) {
-                return redirect()->away($previous['authorization_url']);
+        try {
+            $claim = $idempotency->claim(
+                $request,
+                'checkout:customer:' . auth('customer')->id(),
+                180,
+                false
+            );
+            $idempotencyRecord = $claim['record'];
+            if ($claim['state'] === 'completed') {
+                return $this->replayCheckout($idempotencyRecord);
             }
+            $leaseToken = $claim['lease_token'];
 
-            return redirect()->route('store.checkout.failed', $previous['reference'] ?? '');
-        }
-
-        $customer = auth('customer')->user();
-        if ($customer) {
-            // Persist address and phone to customer record if empty or if save_address option is checked
-            if (empty($customer->address) || empty($customer->phone) || $request->has('save_address')) {
+            $customer = auth('customer')->user();
+            if ($customer && (empty($customer->address) || empty($customer->phone) || $request->has('save_address'))) {
                 $customer->update([
                     'address' => $data['delivery_address'],
                     'phone' => $data['delivery_phone'],
                 ]);
             }
-        }
 
-        $sale = DB::transaction(function () use ($items, $subtotal, $shippingFee, $total, $data) {
-            $reference = 'MOS-' . strtoupper(Str::random(12));
-            $sale = Sale::create([
-                'reference_no' => $reference,
-                'user_id' => auth('customer')->id(),
-                'user_type' => 'customer',
-                'customer_id' => auth('customer')->id(),
-                'total_amount' => $subtotal,
-                'shipping_fee' => $shippingFee,
-                'discount_amount' => 0,
-                'payable_amount' => $total,
-                'payment_method' => 'Paystack',
-                'order_status' => 'pending_payment',
-                'payment_status' => 'pending',
-                'delivery_address' => $data['delivery_address'],
-                'delivery_phone' => $data['delivery_phone'],
-            ]);
+            // The sale and its idempotency resource link commit together. If the
+            // process dies after this point, a retry resumes this sale instead of
+            // creating a second checkout or payment attempt.
+            $sale = DB::transaction(function () use ($items, $subtotal, $shippingFee, $total, $data, $idempotency, $idempotencyRecord, $leaseToken) {
+                $lockedKey = IdempotencyKey::query()
+                    ->whereKey($idempotencyRecord->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            foreach ($items as $item) {
-                SaleItem::create([
-                    'sale_id' => $sale->id,
-                    'product_id' => $item['product']->id,
-                    'quantity' => $item['quantity'],
-                    'unit_price' => $item['unit_price'],
-                    'subtotal' => $item['subtotal'],
+                if ($lockedKey->resource_id !== null) {
+                    return Sale::findOrFail($lockedKey->resource_id);
+                }
+
+                if ($lockedKey->status !== 'processing' || !hash_equals((string) $lockedKey->lease_token, $leaseToken)) {
+                    throw new IdempotencyConflictException(
+                        $lockedKey->scope,
+                        $lockedKey->key,
+                        $lockedKey->resource_id ? (int) $lockedKey->resource_id : null
+                    );
+                }
+
+                $sale = Sale::create([
+                    'reference_no' => 'MOS-' . strtoupper(Str::random(12)),
+                    'user_id' => auth('customer')->id(),
+                    'user_type' => 'customer',
+                    'customer_id' => auth('customer')->id(),
+                    'total_amount' => $subtotal,
+                    'shipping_fee' => $shippingFee,
+                    'discount_amount' => 0,
+                    'payable_amount' => $total,
+                    'payment_method' => 'Paystack',
+                    'order_status' => 'pending_payment',
+                    'payment_status' => 'pending',
+                    'delivery_address' => $data['delivery_address'],
+                    'delivery_phone' => $data['delivery_phone'],
                 ]);
-            }
 
-            return $sale;
-        });
+                foreach ($items as $item) {
+                    SaleItem::create([
+                        'sale_id' => $sale->id,
+                        'product_id' => $item['product']->id,
+                        'quantity' => $item['quantity'],
+                        'unit_price' => $item['unit_price'],
+                        'subtotal' => $item['subtotal'],
+                    ]);
+                }
 
-        try {
+                if (!$idempotency->attachResource($lockedKey, $leaseToken, $sale->id)) {
+                    throw new IdempotencyConflictException($lockedKey->scope, $lockedKey->key, $sale->id);
+                }
+
+                return $sale;
+            });
+
             $payment = $paystack->initialize(
                 auth('customer')->user()->email,
                 (float) $sale->payable_amount,
@@ -142,20 +167,74 @@ class CheckoutController extends Controller
                 route('store.checkout.callback')
             );
             $sale->update(['paystack_reference' => $payment['reference'] ?? $sale->reference_no]);
-            $idempotency->complete($idempotencyRecord, $sale->id, [
+            if (!$idempotency->complete($idempotencyRecord, $leaseToken, $sale->id, [
                 'reference' => $sale->reference_no,
                 'authorization_url' => $payment['authorization_url'],
-            ]);
+            ])) {
+                throw new IdempotencyConflictException(
+                    $idempotencyRecord->scope,
+                    $idempotencyRecord->key,
+                    $sale->id
+                );
+            }
+
             return redirect()->away($payment['authorization_url']);
+        } catch (IdempotencyConflictException $exception) {
+            return $this->redirectToExistingCheckout($exception->resourceId);
+        } catch (IdempotencyPayloadMismatchException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
         } catch (\Throwable $exception) {
             report($exception);
-            $sale->update(['order_status' => 'payment_failed', 'payment_status' => 'failed']);
-            $this->notifySafely(function () use ($sale) {
-                $this->notifyCustomer($sale, new CustomerPaymentFailed($sale));
-            });
-            $idempotency->complete($idempotencyRecord, $sale->id, ['reference' => $sale->reference_no]);
+            if (isset($sale, $idempotencyRecord, $leaseToken)) {
+                $sale->update(['order_status' => 'payment_failed', 'payment_status' => 'failed']);
+                $this->notifySafely(function () use ($sale) {
+                    $this->notifyCustomer($sale, new CustomerPaymentFailed($sale));
+                });
+                $idempotency->complete($idempotencyRecord, $leaseToken, $sale->id, ['reference' => $sale->reference_no]);
+            } elseif (isset($idempotencyRecord, $leaseToken)) {
+                $idempotency->releaseWithoutResource($idempotencyRecord, $leaseToken);
+            }
+
             return redirect()->route('store.checkout')->with('error', 'Payment could not be started. Please try again.');
         }
+    }
+
+    private function replayCheckout(IdempotencyKey $record)
+    {
+        $previous = $record->response ?? [];
+        if (!empty($previous['authorization_url'])) {
+            return redirect()->away($previous['authorization_url']);
+        }
+
+        return $this->redirectToExistingCheckout(
+            $record->resource_id ? (int) $record->resource_id : null,
+            'Your previous checkout is being resumed.'
+        );
+    }
+
+    private function redirectToExistingCheckout(?int $saleId, string $message = 'Your checkout is already being processed. Please wait a moment.')
+    {
+        if ($saleId) {
+            $sale = Sale::query()
+                ->whereKey($saleId)
+                ->where('customer_id', auth('customer')->id())
+                ->where('user_type', 'customer')
+                ->first();
+
+            if ($sale) {
+                if ($sale->payment_status === 'paid' && $sale->order_status !== 'payment_review') {
+                    return redirect()->route('store.checkout.success', $sale->reference_no)->with('info', $message);
+                }
+
+                if ($sale->payment_status === 'failed') {
+                    return redirect()->route('store.checkout.failed', $sale->reference_no)->with('info', $message);
+                }
+
+                return redirect()->route('customer.account.orders.show', $sale->reference_no)->with('info', $message);
+            }
+        }
+
+        return back()->withInput()->with('warning', $message);
     }
 
     public function callback(Request $request, PaystackService $paystack)

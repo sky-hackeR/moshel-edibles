@@ -176,6 +176,33 @@ class POSTerminalTest extends TestCase
         ]);
     }
 
+    public function test_pos_replay_with_the_same_key_creates_one_sale_and_deducts_stock_once()
+    {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct('Replay Protected Roll', 2.0, 500.0, 'Pcs');
+        $payload = [
+            'payment_method' => 'Cash',
+            'cart_items' => [[
+                'product_id' => $product->id,
+                'quantity' => 1,
+                'price' => 500,
+            ]],
+            'total_amount' => 500,
+            'discount_amount' => 0,
+            'payable_amount' => 500,
+        ];
+        $headers = ['Idempotency-Key' => 'pos-replay-key'];
+
+        $first = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', $payload, $headers);
+        $second = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', $payload, $headers);
+
+        $first->assertOk();
+        $second->assertOk();
+        $this->assertSame($first->json('reference_no'), $second->json('reference_no'));
+        $this->assertSame(1, Sale::count());
+        $this->assertSame(1.0, (float) $product->fresh()->stock_on_hand);
+    }
+
     public function test_sale_fails_when_stock_is_insufficient()
     {
         $admin = $this->createAdmin();

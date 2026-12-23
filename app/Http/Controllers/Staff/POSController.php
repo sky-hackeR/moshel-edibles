@@ -19,6 +19,8 @@ use App\Models\Admin;
 
 // Mailables
 use App\Mail\POS\SaleRecorded;
+use App\Exceptions\IdempotencyConflictException;
+use App\Exceptions\IdempotencyPayloadMismatchException;
 use App\Services\Idempotency\IdempotencyService;
 use App\Services\POS\PosSaleService;
 
@@ -72,7 +74,9 @@ class POSController extends Controller
                 ]
             ]);
 
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (IdempotencyConflictException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 409);
+        } catch (IdempotencyPayloadMismatchException | \Illuminate\Validation\ValidationException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             Log::error("Staff POS Error: " . $e->getMessage());
