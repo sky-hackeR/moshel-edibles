@@ -12,6 +12,8 @@ use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
 use App\Exceptions\UserFacingException;
 use App\Services\Excel\BulkImportDiffService;
+use App\Services\Excel\OpeningStockWorkbookService;
+use App\Services\Excel\HistoricStockInWorkbookService;
 use App\Support\UserFacingError;
 use Alert;
 
@@ -27,10 +29,7 @@ use App\Exports\Customers\CustomerWorkbookExport;
 // Imports
 use App\Imports\Ingredients\IngredientWorkbookImport;
 use App\Imports\Products\ProductWorkbookImport;
-use App\Imports\StockIn\StockInWorkbookImport;
 use App\Imports\Recipes\RecipeWorkbookImport;
-use App\Imports\OpeningStock\OpeningStockWorkbookImport;
-use App\Imports\Customers\CustomerWorkbookImport;
 
 class ExcelBulkController extends Controller
 {
@@ -273,6 +272,15 @@ class ExcelBulkController extends Controller
         $analysis = $staged['analysis'];
         $summary  = $analysis['summary'] ?? [];
 
+        if ($domain === 'customers') {
+            alert()->warning('Customer Import Unavailable', 'Customer workbooks are available for download only.')->persistent('Close');
+            return redirect()->route('customers');
+        }
+        if (in_array($domain, ['stockIn', 'openingStock'], true) && ($analysis['stock_workbook_version'] ?? null) !== 1) {
+            alert()->warning('Fresh Workbook Required', 'This preview was created using an older workbook. Please download a fresh workbook and review it again.')->persistent('Close');
+            return redirect()->route($domain === 'stockIn' ? 'stockIn' : 'openingStock');
+        }
+
         // Server-side enforcement: block commit if preview detected blocking errors
         $blockingErrorCount = (int) ($summary['error'] ?? 0) + (int) ($summary['delete_blocked'] ?? 0);
         if ($blockingErrorCount > 0) {
@@ -302,16 +310,10 @@ class ExcelBulkController extends Controller
                     Excel::import($import, $filePath);
                     break;
                 case 'stockIn':
-                    $import = new StockInWorkbookImport();
-                    Excel::import($import, $filePath);
+                    app(HistoricStockInWorkbookService::class)->apply($analysis, $request->user('admin')?->id, $request->user('staff')?->id);
                     break;
                 case 'openingStock':
-                    $import = new OpeningStockWorkbookImport();
-                    Excel::import($import, $filePath);
-                    break;
-                case 'customers':
-                    $import = new CustomerWorkbookImport();
-                    Excel::import($import, $filePath);
+                    app(OpeningStockWorkbookService::class)->apply($analysis, $request->user('admin')?->id, $request->user('staff')?->id);
                     break;
                 default:
                     throw new \Exception("Unknown domain {$domain}");
@@ -452,6 +454,11 @@ class ExcelBulkController extends Controller
 
     public function uploadStockIn(Request $request)
     {
+        if (!$request->boolean('historic_migration_confirmation')) {
+            alert()->warning('Confirmation Required', 'Bulk Stock-In is reserved for historic purchase migration. Please confirm that this workbook is not a new daily purchase before uploading.')->persistent('Close');
+            return redirect()->back();
+        }
+
         return $this->stageAndPreview($request, 'stockIn');
     }
 
@@ -480,6 +487,11 @@ class ExcelBulkController extends Controller
 
     public function uploadOpeningStock(Request $request)
     {
+        if (!$request->boolean('formal_stock_count_confirmation')) {
+            alert()->warning('Confirmation Required', 'Opening Stock workbooks are only for onboarding balances or a completed formal physical stock count. Please confirm this before uploading.')->persistent('Close');
+            return redirect()->back();
+        }
+
         return $this->stageAndPreview($request, 'openingStock');
     }
 
@@ -503,6 +515,6 @@ class ExcelBulkController extends Controller
 
     public function uploadCustomers(Request $request)
     {
-        return $this->stageAndPreview($request, 'customers');
+        abort(403, 'Customer workbooks are available for download only.');
     }
 }

@@ -11,6 +11,8 @@ class StockIn extends Model
     use HasFactory, SoftDeletes;
     protected $fillable = [
         'reference',
+        'source_document_reference',
+        'source_document_key',
         'purchase_date',
         'supplier',
         'note',

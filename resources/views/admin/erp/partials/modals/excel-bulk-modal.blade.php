@@ -16,6 +16,7 @@
     $modalSub    = $subtitle ?? 'Guided Multi-Sheet Workbook & Bulk Manager';
     $canDownload = $canDownload ?? true;
     $canUpload   = $canUpload ?? true;
+    $uploadAcknowledgement = $uploadAcknowledgement ?? null;
 @endphp
 
 @include('shared.components.skeleton-styles')
@@ -135,6 +136,21 @@
                                 </div>
                             </div>
                         </div>
+
+                        @if(is_array($uploadAcknowledgement) && !empty($uploadAcknowledgement['field']) && !empty($uploadAcknowledgement['label']))
+                            <div class="form-check border rounded-3 bg-light p-3 mb-3 text-start">
+                                <input class="form-check-input ms-0 me-2" type="checkbox" value="1"
+                                    id="{{ $modalId }}Acknowledgement"
+                                    name="{{ $uploadAcknowledgement['field'] }}"
+                                    required>
+                                <label class="form-check-label font-size-12 text-dark fw-semibold" for="{{ $modalId }}Acknowledgement">
+                                    {{ $uploadAcknowledgement['label'] }}
+                                </label>
+                                @if(!empty($uploadAcknowledgement['help']))
+                                    <small class="d-block text-muted font-size-11 mt-1">{{ $uploadAcknowledgement['help'] }}</small>
+                                @endif
+                            </div>
+                        @endif
 
                         <div class="d-flex justify-content-end gap-2 pt-1">
                             <button type="button" class="btn btn-light border rounded-pill px-3 font-size-12" data-bs-dismiss="modal" data-dismiss="modal">Cancel</button>

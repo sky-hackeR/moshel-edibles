@@ -13,6 +13,12 @@ class Staff extends Authenticatable
 {
     use Notifiable, SoftDeletes;
 
+    public const DISABLED_PERMISSIONS = [
+        'bulk.customers.upload',
+        'bulk.customers.preview',
+        'bulk.customers.commit',
+    ];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -54,6 +60,9 @@ class Staff extends Authenticatable
 
     public function hasPermission(string $permission): bool
     {
+        if (in_array($permission, self::DISABLED_PERMISSIONS, true)) {
+            return false;
+        }
         if ($this->directPermissions()->where('name', $permission)->exists()) {
             return true;
         }
@@ -95,6 +104,7 @@ class Staff extends Authenticatable
         return $this->roles
             ->flatMap(fn ($role) => $role->permissions)
             ->merge($this->directPermissions)
+            ->reject(fn ($permission) => in_array($permission->name, self::DISABLED_PERMISSIONS, true))
             ->unique('id')
             ->values();
     }

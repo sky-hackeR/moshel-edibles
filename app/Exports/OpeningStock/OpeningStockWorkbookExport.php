@@ -9,9 +9,9 @@ class OpeningStockWorkbookExport implements WithMultipleSheets
     public function sheets(): array
     {
         return [
-            'Instructions'            => new OpeningStockInstructionsSheet(),
-            'Current Ledger Snapshot' => new OpeningStockSystemLedgerSheet(),
-            'Data Entry'              => new OpeningStockDataEntrySheet(),
+            'Instructions'               => new OpeningStockCountGuideSheet(),
+            'Products - Stock Count'     => new OpeningStockProductCountSheet(),
+            'Ingredients - Stock Count'  => new OpeningStockIngredientCountSheet(),
         ];
     }
 }

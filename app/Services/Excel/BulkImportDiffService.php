@@ -22,6 +22,20 @@ class BulkImportDiffService
 {
     public function analyze(string $domain, string $filePath, string $originalFilename): array
     {
+        if ($domain === 'openingStock') {
+            $analysis = app(OpeningStockWorkbookService::class)->inspect($filePath);
+            $analysis['domain'] = $domain;
+            $analysis['filename'] = $originalFilename;
+            $analysis['stock_workbook_version'] = 1;
+            return $analysis;
+        }
+        if ($domain === 'stockIn') {
+            $analysis = app(HistoricStockInWorkbookService::class)->inspect($filePath);
+            $analysis['domain'] = $domain;
+            $analysis['filename'] = $originalFilename;
+            $analysis['stock_workbook_version'] = 1;
+            return $analysis;
+        }
         $rows = $domain === 'recipes'
             ? app(RecipeWorkbookReader::class)->read($filePath)
             : $this->readDataEntrySheet($filePath, $domain);

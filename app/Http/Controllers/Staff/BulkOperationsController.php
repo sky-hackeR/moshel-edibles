@@ -33,27 +33,29 @@ class BulkOperationsController extends Controller
                 'sheets' => ['Instructions & Rules' => 'Guidance and validations.', 'Data Entry' => 'Recipe records to review before applying.'],
             ],
             'stock-in' => [
-                'title' => 'Stock-In Purchases',
-                'subtitle' => 'Prepare supplier purchase and stock receipt records.',
+                'title' => 'Historic Stock-In Migration',
+                'subtitle' => 'Migrate verified historic supplier invoices; use Stock In for daily purchases.',
                 'icon' => 'bx-download',
                 'accent' => '#d97706',
                 'routeKey' => 'stockIn',
+                'uploadAcknowledgement' => ['field' => 'historic_migration_confirmation', 'label' => 'I confirm these are verified historic supplier invoices.'],
                 'sheets' => ['Instructions & Rules' => 'Guidance and validations.', 'Data Entry' => 'Purchase records to review before applying.'],
             ],
             'customers' => [
                 'title' => 'Customers',
-                'subtitle' => 'Prepare customer record changes for review.',
+                'subtitle' => 'Download the registered online customer list.',
                 'icon' => 'bx-group',
                 'accent' => '#db2777',
-                'sheets' => ['Instructions & Rules' => 'Guidance and validations.', 'Data Entry' => 'Customer records to review before applying.'],
+                'sheets' => ['Customer Snapshot' => 'Registered customer account details.'],
             ],
             'opening-stock' => [
-                'title' => 'Opening Stock & Stock-Take',
-                'subtitle' => 'Reconcile physical opening balances before applying them.',
+                'title' => 'Opening Stock & Formal Count',
+                'subtitle' => 'Use for onboarding balances or completed formal physical counts.',
                 'icon' => 'bx-clipboard',
                 'accent' => '#b45309',
                 'routeKey' => 'openingStock',
-                'sheets' => ['Instructions & Rules' => 'Guidance and validations.', 'Data Entry' => 'Opening stock records to review before applying.'],
+                'uploadAcknowledgement' => ['field' => 'formal_stock_count_confirmation', 'label' => 'I confirm this is an onboarding balance or a completed formal physical count.'],
+                'sheets' => ['Instructions & Rules' => 'Guidance and validations.', 'Products - Stock Count' => 'Count finished products.', 'Ingredients - Stock Count' => 'Count ingredients in their base units.'],
             ],
         ];
 
@@ -65,9 +67,9 @@ class BulkOperationsController extends Controller
                 'domain' => $domain,
                 'routeKey' => $routeKey,
                 'canDownload' => $staff->hasPermission("bulk.{$permissionDomain}.download"),
-                'canUpload' => $staff->hasPermission("bulk.{$permissionDomain}.upload")
+                'canUpload' => $domain !== 'customers' && $staff->hasPermission("bulk.{$permissionDomain}.upload")
                     && $staff->hasPermission("bulk.{$permissionDomain}.preview"),
-                'canCommit' => $staff->hasPermission("bulk.{$permissionDomain}.commit"),
+                'canCommit' => $domain !== 'customers' && $staff->hasPermission("bulk.{$permissionDomain}.commit"),
             ]);
         })->filter(fn (array $domain) => $domain['canDownload'] || $domain['canUpload'])->values();
 

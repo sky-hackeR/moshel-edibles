@@ -94,8 +94,8 @@
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
                 @if($canBulkOpeningStockDownload || $canBulkOpeningStockUpload)
-                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkOpeningStockModal">
-                        <i class="bx bxs-file-export me-1"></i> Excel Reconciliation Workbook
+                    <button type="button" class="btn btn-outline-warning rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkOpeningStockModal">
+                        <i class="bx bx-clipboard me-1"></i> Formal Count Workbook
                     </button>
                 @endif
                 <span class="badge bg-light text-dark border px-3 py-1.5 font-size-12 fw-medium">
@@ -318,18 +318,23 @@
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkOpeningStockModal',
-    'title' => 'Opening Stock & Stock-Take',
-    'subtitle' => 'Reconcile physical warehouse counts with your current stock balances',
+    'title' => 'Opening Stock & Formal Count',
+    'subtitle' => 'Use only for onboarding balances or a completed physical stock count',
     'icon' => 'bx-clipboard',
     'accent' => '#D97706',
     'downloadRoute' => route('admin.excel.openingStock.download'),
     'uploadRoute' => route('admin.excel.openingStock.upload'),
     'canDownload' => $canBulkOpeningStockDownload,
     'canUpload' => $canBulkOpeningStockUpload,
+    'uploadAcknowledgement' => [
+        'field' => 'formal_stock_count_confirmation',
+        'label' => 'I confirm this workbook is an onboarding balance or a completed formal physical count.',
+        'help' => 'The workbook compares its downloaded ledger values with the current system before it can adjust stock.',
+    ],
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Guide on physical stock count calibration and audit logging.',
-        'Current Stock Balances' => 'Read-only list of all products and raw materials with current balances.',
-        'Data Entry' => 'Stock-take sheet pre-populated for entering physical counts.',
+        'Instructions & Rules' => 'When a formal count is appropriate and how the audit checks work.',
+        'Products - Stock Count' => 'Finished-goods count sheet, isolated from raw materials.',
+        'Ingredients - Stock Count' => 'Raw-material count sheet with base units and unit-cost review.',
     ]
 ])
 
