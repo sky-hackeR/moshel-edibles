@@ -31,6 +31,17 @@
                             @endforeach
                         </div>
 
+                        <div class="mb-3 p-2 rounded bg-primary-subtle border border-primary-subtle text-primary font-size-11">
+                            <i class="bx bx-package me-1"></i>
+                            <strong>Standard batch output:</strong>
+                            @if((float) ($item['standard_yield_quantity'] ?? 0) > 0)
+                                {{ rtrim(rtrim(number_format((float) $item['standard_yield_quantity'], 3, '.', ''), '0'), '.') }}
+                                {{ \App\Support\SalesUnit::forQuantity($item['sales_unit'] ?? 'Unit', $item['standard_yield_quantity']) }}
+                            @else
+                                Needs a confirmed yield before this formula can be produced.
+                            @endif
+                        </div>
+
                         @if($isError)
                             <div class="alert alert-danger border-0 font-size-12 py-2 px-3 mb-3">
                                 <i class="bx bx-error-circle me-1"></i>{{ $item['error'] }}

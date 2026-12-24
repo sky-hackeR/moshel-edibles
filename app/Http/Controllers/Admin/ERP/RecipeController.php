@@ -34,6 +34,7 @@ use App\Models\RecipeItem;
 use App\Models\Product;
 use App\Models\Production;
 use App\Models\ProductionItem;
+use App\Support\UserFacingError;
 
 use SweetAlert;
 use Alert;
@@ -64,6 +65,11 @@ class RecipeController extends Controller
         $validator = Validator::make($request->all(), [
             'product_id' => 'required|exists:products,id|unique:recipes,product_id',
             'name'       => 'required',
+            'standard_yield_quantity' => ['required', 'numeric', 'min:0.01', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 2)) > 0.0000001) {
+                    $fail('Standard batch yield may use at most two decimal places.');
+                }
+            }],
             'items'      => 'required|array|min:1',
             'items.*.ingredient_id' => 'required|exists:ingredients,id',
             'items.*.unit_id'       => 'required|exists:units,id',
@@ -75,32 +81,40 @@ class RecipeController extends Controller
             return redirect()->back()->withInput();
         }
 
-        DB::transaction(function () use ($request, $converter) {
-            $recipe = Recipe::create([
-                'product_id' => $request->product_id,
-                'name'       => $request->name,
-                'note'       => $request->note,
-                'is_active'  => true,
-            ]);
-
-            foreach ($request->items as $item) {
-                $unit = Unit::findOrFail($item['unit_id']);
-
-                $baseQty = $converter->toBase(
-                    (float) $item['quantity'],
-                    $unit->symbol,
-                    $unit->unit_type
-                );
-
-                RecipeItem::create([
-                    'recipe_id'     => $recipe->id,
-                    'ingredient_id' => $item['ingredient_id'],
-                    'unit_id'       => $item['unit_id'],
-                    'quantity'      => $item['quantity'],
-                    'base_quantity' => $baseQty,
+        try {
+            DB::transaction(function () use ($request, $converter) {
+                $recipe = Recipe::create([
+                    'product_id' => $request->product_id,
+                    'name'       => $request->name,
+                    'standard_yield_quantity' => $request->standard_yield_quantity,
+                    'yield_confirmed_at' => now(),
+                    'note'       => $request->note,
+                    'is_active'  => true,
                 ]);
-            }
-        });
+
+                foreach ($request->items as $item) {
+                    $unit = Unit::findOrFail($item['unit_id']);
+
+                    $baseQty = $converter->toBase(
+                        (float) $item['quantity'],
+                        $unit->symbol,
+                        $unit->unit_type
+                    );
+
+                    RecipeItem::create([
+                        'recipe_id'     => $recipe->id,
+                        'ingredient_id' => $item['ingredient_id'],
+                        'unit_id'       => $item['unit_id'],
+                        'quantity'      => $item['quantity'],
+                        'base_quantity' => $baseQty,
+                    ]);
+                }
+            });
+        } catch (\Throwable $exception) {
+            UserFacingError::log($exception, 'Recipe creation failed', ['product_id' => $request->product_id]);
+            alert()->error('Recipe Not Created', 'We could not create this recipe. No change has been confirmed. Please try again.')->persistent('Close');
+            return redirect()->back()->withInput();
+        }
 
         alert()->success('Success', 'Recipe created successfully')->persistent('Close');
         return redirect()->back();
@@ -144,9 +158,9 @@ class RecipeController extends Controller
                 Log::error("Recipe Deletion mail failed: " . $ex->getMessage());
             }
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Recipe Deletion Failed: " . $e->getMessage());
+            UserFacingError::log($e, 'Recipe deletion failed', ['recipe_id' => $recipe->id]);
             alert()->error('Error', 'Failed to delete recipe.')->persistent('Close');
         }
 
@@ -158,6 +172,11 @@ class RecipeController extends Controller
 
         $validator = Validator::make($request->all(), [
             'name'  => 'required',
+            'standard_yield_quantity' => ['required', 'numeric', 'min:0.01', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 2)) > 0.0000001) {
+                    $fail('Standard batch yield may use at most two decimal places.');
+                }
+            }],
             'items' => 'required|array|min:1',
             'items.*.ingredient_id' => 'required|exists:ingredients,id',
             'items.*.unit_id'       => 'required|exists:units,id',
@@ -173,6 +192,8 @@ class RecipeController extends Controller
         try {
             $recipe->update([
                 'name'      => $request->name,
+                'standard_yield_quantity' => $request->standard_yield_quantity,
+                'yield_confirmed_at' => now(),
                 'note'      => $request->note,
                 'is_active' => $request->has('is_active'),
             ]);
@@ -211,10 +232,10 @@ class RecipeController extends Controller
                 Log::error("Recipe Update mail failed: " . $ex->getMessage());
             }
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Recipe Update Failed: " . $e->getMessage());
-            alert()->error('Error', 'Update failed: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Recipe update failed', ['recipe_id' => $recipe->id]);
+            alert()->error('Recipe Not Updated', 'We could not update this recipe. No change has been confirmed. Please try again.')->persistent('Close');
         }
         return redirect()->back();
     }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Sales;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Product;
 use App\Models\Sale;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ class SaleVoidService
             $sale = Sale::withTrashed()->lockForUpdate()->findOrFail($saleId);
 
             if ($sale->trashed() || $sale->voided_at || $sale->user_type === 'customer') {
-                throw new \RuntimeException('This sale has already been voided or cannot be voided.');
+                throw new UserFacingException('This sale has already been voided or can no longer be voided.');
             }
 
             $items = DB::table('sale_items')

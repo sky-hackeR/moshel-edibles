@@ -145,6 +145,7 @@ class RecipeManagementTest extends TestCase
         $payload = [
             'product_id' => $product->id,
             'name' => 'Golden Brioche Formula',
+            'standard_yield_quantity' => 12,
             'note' => 'Use high fat butter',
             'items' => [
                 [
@@ -212,6 +213,7 @@ class RecipeManagementTest extends TestCase
         $payload = [
             'recipe_id' => $recipe->id,
             'name' => 'Double Chocolate Muffin Recipe',
+            'standard_yield_quantity' => 18,
             'note' => 'Added extra cocoa',
             'is_active' => 'on',
             'items' => [

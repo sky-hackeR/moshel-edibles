@@ -24,7 +24,7 @@
 
     @php
         $totalBatches = $history->count();
-        $totalUnitsProduced = $history->sum('quantity');
+        $totalUnitsProduced = $history->sum('actual_output_quantity');
         $totalCost = $history->sum('total_cost');
         $totalRevenue = $history->sum('expected_revenue');
         $totalProfit = $history->sum('profit');
@@ -168,7 +168,10 @@
                                         $marginPct = $record->expected_revenue > 0 
                                             ? round(($record->profit / $record->expected_revenue) * 100, 1) 
                                             : 0;
-                                        $salesUnit = $record->product->sales_unit ?? 'Units';
+                                        $actualOutput = $record->actual_output_quantity;
+                                        $unitSource = $record->product_unit_snapshot ?? $record->product->sales_unit ?? 'Unit';
+                                        $salesUnit = \App\Support\SalesUnit::forQuantity($unitSource, $actualOutput);
+                                        $salesUnitSingular = \App\Support\SalesUnit::singular($unitSource);
                                     @endphp
                                     <tr>
                                         <td class="text-muted font-size-12 fw-bold">
@@ -187,15 +190,18 @@
                                                 {{ $record->product->name ?? 'Unknown Product' }}
                                             </div>
                                             <small class="text-muted font-size-11">
-                                                Selling Price: ₦{{ number_format($record->selling_price, 2) }} / {{ $salesUnit }}
+                                                Selling Price: ₦{{ number_format($record->selling_price, 2) }} / {{ $salesUnitSingular }}
                                             </small>
                                         </td>
                                         <td class="text-center">
                                             <span class="badge bg-soft-primary text-primary font-size-13 px-2 py-1 fw-bold">
-                                                {{ number_format($record->quantity) }} {{ $salesUnit }}
+                                                {{ rtrim(rtrim(number_format($actualOutput, 3, '.', ''), '0'), '.') }} {{ $salesUnit }}
                                             </span>
                                             <div class="text-muted font-size-11 mt-1">
-                                                ₦{{ number_format($record->unit_cost, 2) }} / {{ $salesUnit }}
+                                                ₦{{ number_format($record->unit_cost, 2) }} / {{ $salesUnitSingular }}
+                                                @if($record->batch_count !== null)
+                                                    <span class="d-block">{{ rtrim(rtrim(number_format($record->batch_count, 3, '.', ''), '0'), '.') }} planned {{ (float) $record->batch_count === 1.0 ? 'batch' : 'batches' }}</span>
+                                                @endif
                                             </div>
                                         </td>
                                         <td class="text-end fw-bold text-danger font-size-13">
@@ -287,7 +293,9 @@
     {{-- REDESIGNED DETAIL AUDIT MODALS --}}
     @foreach($history as $record)
         @php
-            $modalSalesUnit = $record->product->sales_unit ?? 'Units';
+            $modalOutput = $record->actual_output_quantity;
+            $modalUnitSource = $record->product_unit_snapshot ?? $record->product->sales_unit ?? 'Unit';
+            $modalSalesUnit = \App\Support\SalesUnit::forQuantity($modalUnitSource, $modalOutput);
             $modalMarginPct = $record->expected_revenue > 0 
                 ? round(($record->profit / $record->expected_revenue) * 100, 1) 
                 : 0;
@@ -320,7 +328,7 @@
                             <div class="col-6 col-md-3">
                                 <div class="p-3 bg-light rounded border">
                                     <small class="text-muted d-block font-size-11 text-uppercase fw-bold">Output Yield</small>
-                                    <h5 class="fw-bold text-primary mb-0 font-size-15">{{ number_format($record->quantity) }} {{ $modalSalesUnit }}</h5>
+                                    <h5 class="fw-bold text-primary mb-0 font-size-15">{{ rtrim(rtrim(number_format($modalOutput, 3, '.', ''), '0'), '.') }} {{ $modalSalesUnit }}</h5>
                                 </div>
                             </div>
                             <div class="col-6 col-md-3">
@@ -342,6 +350,16 @@
                                 </div>
                             </div>
                         </div>
+
+                        @if($record->batch_count !== null)
+                            <div class="alert alert-light border font-size-12 py-2 px-3 mb-4 d-flex flex-wrap gap-3">
+                                <span><strong>Planned:</strong> {{ rtrim(rtrim(number_format($record->batch_count, 3, '.', ''), '0'), '.') }} {{ (float) $record->batch_count === 1.0 ? 'batch' : 'batches' }}</span>
+                                <span><strong>Expected:</strong> {{ rtrim(rtrim(number_format($record->expected_output_quantity, 3, '.', ''), '0'), '.') }} {{ \App\Support\SalesUnit::forQuantity($modalUnitSource, $record->expected_output_quantity) }}</span>
+                                @if((float) $record->waste_quantity > 0)
+                                    <span class="text-warning"><strong>Waste:</strong> {{ rtrim(rtrim(number_format($record->waste_quantity, 3, '.', ''), '0'), '.') }} {{ \App\Support\SalesUnit::forQuantity($modalUnitSource, $record->waste_quantity) }}</span>
+                                @endif
+                            </div>
+                        @endif
 
                         {{-- BATCH PROFIT / LOSS BANNER --}}
                         <div class="p-2 px-3 {{ $record->profit >= 0 ? 'bg-soft-success border border-success' : 'bg-soft-danger border border-danger' }} rounded d-flex justify-content-between align-items-center mb-4">

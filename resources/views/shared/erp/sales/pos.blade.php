@@ -750,7 +750,7 @@
                         $distinctUnits = $products->pluck('sales_unit')->filter()->unique()->values();
                     @endphp
                     @foreach($distinctUnits as $unit)
-                        <button type="button" class="pos-filter-chip" data-unit="{{ strtolower($unit) }}" onclick="setUnitFilter('{{ strtolower($unit) }}', this)">
+                        <button type="button" class="pos-filter-chip" data-unit="{{ strtolower($unit) }}" onclick="setUnitFilter(this.dataset.unit, this)">
                             <i class="bx bx-tag-alt"></i> {{ ucfirst($unit) }}
                         </button>
                     @endforeach
@@ -770,11 +770,14 @@
                         <div class="col-sm-6 col-md-4 col-xl-3 product-card-wrapper" 
                              data-id="{{ $product->id }}"
                              data-name="{{ strtolower($product->name) }}"
+                             data-product-name="{{ $product->name }}"
                              data-price="{{ (float)$product->selling_price }}"
                              data-stock="{{ $stock }}"
-                             data-unit="{{ strtolower($product->sales_unit ?? 'pcs') }}">
+                             data-unit="{{ strtolower($product->sales_unit_singular) }}"
+                             data-unit-singular="{{ $product->sales_unit_singular }}"
+                             data-unit-plural="{{ $product->sales_unit_plural }}">
                             <div class="pos-product-card {{ $isOut ? 'out-of-stock' : '' }}" 
-                                 onclick="handleProductClick({{ $product->id }}, '{{ addslashes($product->name) }}', {{ (float)$product->selling_price }}, {{ $stock }}, '{{ addslashes($product->sales_unit ?? 'unit') }}')">
+                                 onclick="handleProductCardClick(this)">
                                 
                                 {{-- PRODUCT THUMBNAIL (WITH FLOATING IN-CART BADGE OVERLAY) --}}
                                 <div class="pos-product-thumb">
@@ -796,7 +799,7 @@
                                 {{-- TITLE & METRICS --}}
                                 <div>
                                     <div class="pos-product-title" title="{{ $product->name }}">{{ $product->name }}</div>
-                                    <span class="badge bg-light text-muted small text-uppercase mb-1">{{ $product->sales_unit ?? 'Item' }}</span>
+                                    <span class="badge bg-light text-muted small text-uppercase mb-1">{{ $product->sales_unit_singular }}</span>
                                 </div>
 
                                 <div class="pos-product-meta">
@@ -805,9 +808,9 @@
                                         @if($isOut)
                                             <span class="pos-stock-badge out-stock">Out of Stock</span>
                                         @elseif($isLow)
-                                            <span class="pos-stock-badge low-stock">{{ $stock }} left</span>
+                                            <span class="pos-stock-badge low-stock">{{ $stock }} {{ $product->salesUnitFor($stock) }} left</span>
                                         @else
-                                            <span class="pos-stock-badge in-stock">{{ $stock }} in stock</span>
+                                            <span class="pos-stock-badge in-stock">{{ $stock }} {{ $product->salesUnitFor($stock) }} in stock</span>
                                         @endif
                                     </div>
                                 </div>
@@ -1279,7 +1282,29 @@
     }
 
     // 4. Cart Operations
-    function handleProductClick(id, name, price, stock, unit) {
+    function unitForQuantity(singularUnit, pluralUnit, quantity) {
+        return Math.abs(Number(quantity) - 1) < 0.000001 ? singularUnit : pluralUnit;
+    }
+
+    function escapePosText(value) {
+        const element = document.createElement('span');
+        element.textContent = value ?? '';
+        return element.innerHTML;
+    }
+
+    function handleProductCardClick(card) {
+        const product = card.closest('.product-card-wrapper').dataset;
+        handleProductClick(
+            Number(product.id),
+            product.productName,
+            Number(product.price),
+            Number(product.stock),
+            product.unitSingular,
+            product.unitPlural
+        );
+    }
+
+    function handleProductClick(id, name, price, stock, singularUnit, pluralUnit) {
         if (stock <= 0) {
             playChime('warn');
             Swal.fire({
@@ -1301,7 +1326,7 @@
                 Swal.fire({
                     icon: 'warning',
                     title: 'Stock Limit Reached',
-                    text: `Cannot add more than ${stock} ${unit}s of ${name}.`,
+                    text: `Cannot add more than ${stock} ${unitForQuantity(singularUnit, pluralUnit, stock)} of ${name}.`,
                     toast: true,
                     position: 'top-end',
                     showConfirmButton: false,
@@ -1311,7 +1336,7 @@
             }
             existing.qty++;
         } else {
-            cart.push({ id, name, price, stock, unit, qty: 1 });
+            cart.push({ id, name, price, stock, singularUnit, pluralUnit, qty: 1 });
         }
 
         playChime('add');
@@ -1328,7 +1353,7 @@
                 Swal.fire({
                     icon: 'warning',
                     title: 'Stock Limit Reached',
-                    text: `Available stock for ${item.name} is ${item.stock} ${item.unit}.`,
+                    text: `Available stock for ${item.name} is ${item.stock} ${unitForQuantity(item.singularUnit, item.pluralUnit, item.stock)}.`,
                     toast: true,
                     position: 'top-end',
                     showConfirmButton: false,
@@ -1417,8 +1442,8 @@
                 <div class="pos-cart-item">
                     <div class="pos-cart-item-info">
                         <div>
-                            <div class="pos-cart-item-name">${item.name}</div>
-                            <span class="pos-cart-item-rate">₦${item.price.toLocaleString(undefined, {minimumFractionDigits: 2})} / ${item.unit}</span>
+                            <div class="pos-cart-item-name">${escapePosText(item.name)}</div>
+                            <span class="pos-cart-item-rate">₦${item.price.toLocaleString(undefined, {minimumFractionDigits: 2})} / ${escapePosText(item.singularUnit)}</span>
                         </div>
                         <div class="pos-cart-item-subtotal">₦${lineTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</div>
                     </div>
@@ -1626,10 +1651,10 @@
                                 card.querySelector('.pos-product-card').classList.add('out-of-stock');
                             } else if (newStock <= 10) {
                                 badge.className = 'pos-stock-badge low-stock';
-                                badge.innerText = `${newStock} left`;
+                                badge.innerText = `${newStock} ${unitForQuantity(item.singularUnit, item.pluralUnit, newStock)} left`;
                             } else {
                                 badge.className = 'pos-stock-badge in-stock';
-                                badge.innerText = `${newStock} in stock`;
+                                badge.innerText = `${newStock} ${unitForQuantity(item.singularUnit, item.pluralUnit, newStock)} in stock`;
                             }
                         }
                     }
@@ -1658,8 +1683,8 @@
             playChime('warn');
             Swal.fire({
                 icon: 'error',
-                title: 'Network / Server Error',
-                text: 'An error occurred while communicating with the POS service.'
+                title: 'POS Could Not Connect',
+                text: 'We could not confirm whether the sale was completed. Check Sales History before trying again.'
             });
         } finally {
             confirmBtn.disabled = false;
@@ -1699,7 +1724,7 @@
             const line = item.price * item.qty;
             itemsHtml += `
             <tr>
-                <td>${item.name}</td>
+                <td>${escapePosText(item.name)}</td>
                 <td class="text-center">${item.qty}</td>
                 <td class="text-end">₦${line.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
             </tr>`;

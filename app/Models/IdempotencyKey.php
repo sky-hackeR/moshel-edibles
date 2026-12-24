@@ -6,7 +6,19 @@ use Illuminate\Database\Eloquent\Model;
 
 class IdempotencyKey extends Model
 {
-    protected $fillable = ['scope', 'key', 'request_hash', 'status', 'resource_id', 'response'];
+    protected $fillable = [
+        'scope',
+        'key',
+        'request_hash',
+        'status',
+        'expires_at',
+        'lease_token',
+        'resource_id',
+        'response',
+    ];
 
-    protected $casts = ['response' => 'array'];
+    protected $casts = [
+        'expires_at' => 'datetime',
+        'response' => 'array',
+    ];
 }

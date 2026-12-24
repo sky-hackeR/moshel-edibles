@@ -16,11 +16,14 @@
     $modalSub    = $subtitle ?? 'Guided Multi-Sheet Workbook & Bulk Manager';
     $canDownload = $canDownload ?? true;
     $canUpload   = $canUpload ?? true;
+    $uploadAcknowledgement = $uploadAcknowledgement ?? null;
 @endphp
+
+@include('shared.components.skeleton-styles')
 
 <div class="modal fade excel-bulk-modal" id="{{ $modalId }}" tabindex="-1" aria-labelledby="{{ $modalId }}Label" aria-hidden="true" style="--bulk-accent: {{ $modalAccent }};">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content shadow-lg">
+        <div class="modal-content shadow-lg position-relative">
             <div class="excel-bulk-modal-header d-flex align-items-center justify-content-between">
                 <div class="d-flex align-items-center gap-3">
                     <div class="excel-bulk-icon-badge">
@@ -101,7 +104,7 @@
                         Drop your edited workbook below. You will see a clear summary of additions, updates, removals, and any items needing attention before confirming.
                     </p>
 
-                    <form action="{{ $uploadRoute }}" method="POST" enctype="multipart/form-data">
+                    <form action="{{ $uploadRoute }}" method="POST" enctype="multipart/form-data" data-excel-upload-form>
                         @csrf
                         <div class="excel-dropzone mb-3" data-excel-dropzone>
                             <input type="file" name="excel_file" class="d-none excel-dropzone-input" accept=".xlsx,.xls,.csv" required>
@@ -134,6 +137,21 @@
                             </div>
                         </div>
 
+                        @if(is_array($uploadAcknowledgement) && !empty($uploadAcknowledgement['field']) && !empty($uploadAcknowledgement['label']))
+                            <div class="form-check border rounded-3 bg-light p-3 mb-3 text-start">
+                                <input class="form-check-input ms-0 me-2" type="checkbox" value="1"
+                                    id="{{ $modalId }}Acknowledgement"
+                                    name="{{ $uploadAcknowledgement['field'] }}"
+                                    required>
+                                <label class="form-check-label font-size-12 text-dark fw-semibold" for="{{ $modalId }}Acknowledgement">
+                                    {{ $uploadAcknowledgement['label'] }}
+                                </label>
+                                @if(!empty($uploadAcknowledgement['help']))
+                                    <small class="d-block text-muted font-size-11 mt-1">{{ $uploadAcknowledgement['help'] }}</small>
+                                @endif
+                            </div>
+                        @endif
+
                         <div class="d-flex justify-content-end gap-2 pt-1">
                             <button type="button" class="btn btn-light border rounded-pill px-3 font-size-12" data-bs-dismiss="modal" data-dismiss="modal">Cancel</button>
                             <button type="submit" class="btn btn-primary rounded-pill px-4 font-size-12 fw-semibold shadow-sm excel-upload-submit" disabled>
@@ -147,6 +165,22 @@
                         <i class="bx bx-lock-alt me-1"></i> Upload and preview access is not assigned to this account.
                     </div>
                 @endif
+            </div>
+
+            <div class="moshel-excel-analysis-skeleton d-none" data-excel-analysis-skeleton aria-hidden="true">
+                <div class="moshel-excel-analysis-card" role="status" aria-live="polite">
+                    <div class="d-flex align-items-center gap-3 mb-4">
+                        <span class="moshel-skeleton flex-shrink-0" style="width: 42px; height: 42px; border-radius: 12px;"></span>
+                        <div class="flex-grow-1">
+                            <span class="moshel-skeleton moshel-skeleton-line" style="width: 58%;"></span>
+                            <span class="moshel-skeleton moshel-skeleton-line mb-0" style="width: 82%;"></span>
+                        </div>
+                    </div>
+                    <span class="moshel-skeleton moshel-skeleton-line" style="width: 100%;"></span>
+                    <span class="moshel-skeleton moshel-skeleton-line" style="width: 92%;"></span>
+                    <span class="moshel-skeleton moshel-skeleton-line mb-4" style="width: 70%;"></span>
+                    <p class="text-center text-muted font-size-12 mb-0">Preparing your workbook preview&hellip;</p>
+                </div>
             </div>
         </div>
     </div>

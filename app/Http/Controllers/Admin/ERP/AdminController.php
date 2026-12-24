@@ -99,7 +99,7 @@ class AdminController extends Controller
         $criticalStockCount = Product::where('stock_on_hand', '<=', 3)->where('is_active', true)->count();
         
         // 1. Core Stats
-        $todayPurchases = StockInItem::whereDate('created_at', $today)->sum('total_price');
+        $todayPurchases = StockInItem::whereHas('stockIn', fn ($query) => $query->whereDate('purchase_date', $today))->sum('total_price');
         $todayProductionCost = Production::whereDate('produced_at', $today)->sum('total_cost');
         
         $todaySpent = $todayProductionCost; 
@@ -180,7 +180,7 @@ class AdminController extends Controller
         $rawMaterialsValuation = (float) Inventory::sum(DB::raw('quantity * average_cost'));
         $finishedGoodsValuation = (float) Product::where('is_active', true)->sum(DB::raw('stock_on_hand * selling_price'));
         $totalInventoryValuation = $rawMaterialsValuation + $finishedGoodsValuation;
-        $weeklyPurchases = (float) StockInItem::whereBetween('created_at', [$weekStart, $endOfToday])->sum('total_price');
+        $weeklyPurchases = (float) StockInItem::whereHas('stockIn', fn ($query) => $query->whereBetween('purchase_date', [$weekStart->toDateString(), $endOfToday->toDateString()]))->sum('total_price');
 
         // Raw Ingredients stock attention (items at or below reorder level)
         $lowStockIngredients = Inventory::with(['ingredient.baseUnit'])
@@ -333,7 +333,7 @@ class AdminController extends Controller
                 alert()->success('Success', 'Admin created and a secure password setup link was sent')->persistent('Close');
             } catch (\Exception $e) {
                 Log::error("Email failed: " . $e->getMessage());
-                alert()->success('Success', 'Admin created, but email notifications failed. Check logs.')->persistent('Close');
+                alert()->warning('Administrator Created', 'The account was created, but the password setup email could not be sent. The administrator can use “Forgot password” to request a new setup link.')->persistent('Close');
             }
         } else {
             alert()->error('Oops!', 'Something went wrong while creating the admin')->persistent('Close');
@@ -384,7 +384,7 @@ class AdminController extends Controller
                 alert()->success('Success', 'Staff account created and a secure password setup link was sent')->persistent('Close');
             } catch (\Exception $e) {
                 Log::error("Staff Email failed: " . $e->getMessage());
-                alert()->success('Success', 'Staff created, but welcome email failed.')->persistent('Close');
+                alert()->warning('Staff Account Created', 'The account was created, but the password setup email could not be sent. The staff member can use “Forgot password” to request a new setup link.')->persistent('Close');
             }
         } else {
             alert()->error('Oops!', 'Something went wrong while creating the staff')->persistent('Close');
@@ -438,7 +438,7 @@ class AdminController extends Controller
     public function staffList() {
         $staffs = Staff::with(['roles.permissions', 'directPermissions'])->orderBy('name', 'asc')->get();
         $roles = Role::with('permissions')->orderBy('name', 'asc')->get();
-        $permissionsByGroup = Permission::orderBy('group_name', 'asc')
+        $permissionsByGroup = Permission::whereNotIn('name', Staff::DISABLED_PERMISSIONS)->orderBy('group_name', 'asc')
             ->orderBy('label', 'asc')
             ->get()
             ->groupBy('group_name');
@@ -467,7 +467,11 @@ class AdminController extends Controller
         }
 
         $roleIds = $request->input('role_ids', []);
-        $permissionIds = $this->withSupportingPermissionIds($request->input('permission_ids', []));
+        $availablePermissionIds = Permission::whereIn('id', $request->input('permission_ids', []))
+            ->whereNotIn('name', Staff::DISABLED_PERMISSIONS)->pluck('id')->all();
+        $permissionIds = collect($this->withSupportingPermissionIds($availablePermissionIds))
+            ->merge($staff->directPermissions()->whereIn('name', Staff::DISABLED_PERMISSIONS)->pluck('permissions.id'))
+            ->unique()->values()->all();
 
         DB::transaction(function () use ($staff, $roleIds, $permissionIds) {
             $staff->roles()->sync($roleIds);

@@ -53,6 +53,8 @@ class RecipeDataSheetImport
                     $recipe = Recipe::create([
                         'product_id' => $product->id,
                         'name' => $group['recipe_name'],
+                        'standard_yield_quantity' => $group['standard_yield_quantity'],
+                        'yield_confirmed_at' => now(),
                         'note' => $group['note'],
                         'is_active' => true,
                     ]);
@@ -67,6 +69,8 @@ class RecipeDataSheetImport
 
                     $recipe->update([
                         'name' => $group['recipe_name'],
+                        'standard_yield_quantity' => $group['standard_yield_quantity'],
+                        'yield_confirmed_at' => now(),
                         'note' => $group['note'],
                         'is_active' => true,
                     ]);

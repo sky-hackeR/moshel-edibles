@@ -135,7 +135,7 @@ class ProductsExcelBulkTest extends TestCase
         $this->assertSame('Loaf', $dataEntry->getCell('C2')->getValue());
         $this->assertEquals(1500.00, $dataEntry->getCell('D2')->getValue());
         $this->assertSame('Active', $dataEntry->getCell('E2')->getValue());
-        $this->assertSame('25 Loaf', $dataEntry->getCell('F2')->getValue());
+        $this->assertSame('25 Loaves', $dataEntry->getCell('F2')->getValue());
         $this->assertSame('No Recipe', $dataEntry->getCell('G2')->getValue());
         $this->assertEquals($product->id, $dataEntry->getCell('I2')->getValue());
         $this->assertStringStartsWith('=IF(', (string) $dataEntry->getCell('H2')->getValue());

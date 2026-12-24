@@ -62,8 +62,9 @@ class RecipeWorkbookValidator
             $unitSymbol = $this->value($row, 'recipe_unit');
             $rawQuantity = str_replace(',', '', $this->value($row, 'quantity'));
             $notes = $this->value($row, 'recipe_notes');
+            $rawYield = str_replace(',', '', $this->value($row, 'standard_batch_yield'));
 
-            if ($this->isBlankRow($action, $recipeName, $ingredientName, $ingredientId, $unitSymbol, $rawQuantity, $notes)) {
+            if ($this->isBlankRow($action, $recipeName, $ingredientName, $ingredientId, $unitSymbol, $rawQuantity, $notes, $rawYield)) {
                 continue;
             }
 
@@ -130,6 +131,15 @@ class RecipeWorkbookValidator
             }
 
             $group['notes'][] = $notes;
+            if ($rawYield !== '') {
+                if (!is_numeric($rawYield) || (float) $rawYield <= 0) {
+                    $this->addIssue($group, $excelRow, 'Standard Batch Yield must be a number greater than zero.');
+                } elseif (abs((float) $rawYield - round((float) $rawYield, 2)) > 0.0000001) {
+                    $this->addIssue($group, $excelRow, 'Standard Batch Yield may use at most two decimal places.');
+                } else {
+                    $group['yield_values'][] = round((float) $rawYield, 2);
+                }
+            }
 
             if ($product && $ingredient && $unit && $recipeName !== '' && in_array($action, self::ACTIONS, true)
                 && is_numeric($rawQuantity) && (float) $rawQuantity > 0 && abs((float) $rawQuantity - round((float) $rawQuantity, 3)) <= 0.0000001) {
@@ -174,12 +184,14 @@ class RecipeWorkbookValidator
             'actions' => [],
             'recipe_names' => [],
             'notes' => [],
+            'yield_values' => [],
             'line_items' => [],
             'issues' => [],
             'issue_keys' => [],
             'action' => null,
             'recipe_name' => null,
             'note' => '',
+            'standard_yield_quantity' => null,
             'operation' => 'error',
             'has_changes' => false,
         ];
@@ -214,6 +226,16 @@ class RecipeWorkbookValidator
             $group['note'] = $nonEmptyNotes[0] ?? '';
         }
 
+        $yieldValues = array_values(array_unique(array_map(
+            fn ($yield) => $this->quantitySignature($yield),
+            $group['yield_values']
+        )));
+        if (count($yieldValues) > 1) {
+            $this->addIssue($group, $firstRow, 'Every ingredient line for a product must use the same Standard Batch Yield.');
+        } elseif (!empty($group['yield_values'])) {
+            $group['standard_yield_quantity'] = (float) $group['yield_values'][0];
+        }
+
         if (empty($group['line_items'])) {
             $this->addIssue($group, $firstRow, 'A recipe must contain at least one valid ingredient line.');
         }
@@ -237,6 +259,11 @@ class RecipeWorkbookValidator
         $hasActiveRecipe = $existingRecipe && !$existingRecipe->trashed();
         $hasArchivedRecipe = $existingRecipe && $existingRecipe->trashed();
         $group['has_changes'] = !$hasActiveRecipe || !$this->sameFormula($existingRecipe, $group);
+
+        if (in_array($group['action'], ['NEW', 'UPDATE', 'RESTORE'], true)
+            && (float) ($group['standard_yield_quantity'] ?? 0) <= 0) {
+            $this->addIssue($group, $firstRow, 'Standard Batch Yield is required when creating, updating, or restoring a recipe. Enter the finished output from one full batch.');
+        }
 
         if ($group['action'] === 'NEW') {
             if ($hasActiveRecipe) {
@@ -273,6 +300,11 @@ class RecipeWorkbookValidator
     {
         if ($this->normalise($recipe->name) !== $this->normalise($group['recipe_name'])
             || $this->normalise((string) $recipe->note) !== $this->normalise($group['note'])) {
+            return false;
+        }
+
+        if ($group['standard_yield_quantity'] !== null
+            && $this->quantitySignature($recipe->standard_yield_quantity) !== $this->quantitySignature($group['standard_yield_quantity'])) {
             return false;
         }
 

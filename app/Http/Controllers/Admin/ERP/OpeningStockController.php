@@ -111,7 +111,7 @@ class OpeningStockController extends Controller
 
             alert()->success(
                 'Success',
-                "{$openingQuantity} {$product->sales_unit}(s) added to {$product->name} stock."
+                "{$openingQuantity} {$product->salesUnitFor($openingQuantity)} added to {$product->name} stock."
             )->persistent('Close');
 
             return redirect()->back();

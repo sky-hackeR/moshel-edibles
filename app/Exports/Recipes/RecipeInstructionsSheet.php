@@ -50,10 +50,11 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
 
         $columns = [
             ['Top card', 'Recipe Name', 'REQUIRED', 'Text', 'One name for the complete formula on this product tab.'],
+            ['Top card', 'Standard Batch Yield', 'REQUIRED when changing', 'Number greater than zero', 'The expected number of good finished units from one complete formula. For example, enter 24 when this formula normally makes 24 loaves.'],
             ['Top card', 'Formula Action', 'REQUIRED when changing', 'NEW, UPDATE, KEEP, RESTORE', 'Choose once for the complete formula. KEEP is the safe no-change default.'],
             ['Table', 'Ingredient Name', 'REQUIRED', 'Exact name from Ingredients Reference', 'Recipes use approved ingredients only; they never create a new ingredient record.'],
             ['Table', 'Recipe Unit', 'REQUIRED', 'Compatible recipe unit', 'New or changed units must match the ingredient base-unit type: mass, volume, or count.'],
-            ['Table', 'Quantity', 'REQUIRED', 'Number greater than zero', 'Exact quantity of this ingredient needed per product yield.'],
+            ['Table', 'Quantity', 'REQUIRED', 'Number greater than zero', 'Exact quantity of this ingredient required for one standard batch, not for one finished unit.'],
             ['Top card', 'Recipe Notes', 'Optional', 'Text', 'One note for the complete formula.'],
             ['Hidden', 'Internal IDs', 'AUTO', 'Do not edit', 'They protect the product and current ingredient references.'],
         ];
@@ -63,8 +64,8 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
             $sheet->fromArray($row, null, "A{$rowNum}");
             $sheet->getStyle("A{$rowNum}:E{$rowNum}")->getAlignment()->setWrapText(true);
         }
-        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 19, 'A', 'E', true);
-        for ($r = 13; $r <= 19; $r++) {
+        ExcelStyleHelper::applyDataTableStyle($sheet, 13, 20, 'A', 'E', true);
+        for ($r = 13; $r <= 20; $r++) {
             $sheet->getRowDimension($r)->setRowHeight(28);
             $sheet->getStyle("A{$r}")->getAlignment()->setHorizontal('center');
             $sheet->getStyle("C{$r}")->getAlignment()->setHorizontal('center');
@@ -77,7 +78,8 @@ class RecipeInstructionsSheet implements WithTitle, WithStyles
             '- Full Formula Updates: UPDATE replaces the complete ingredient list for that product only after every line passes validation.',
             '- KEEP Is Protective: A downloaded workbook can be uploaded unchanged. Set Formula Action to UPDATE before saving any change to an active formula.',
             '- Ingredient Control: Do not type a new ingredient name into a recipe. Add and approve it through Ingredients first, then download a fresh recipe workbook.',
-            '- Production Deduction: When a production batch is recorded, the system automatically deducts these ingredient quantities from stock.',
+            '- Batch Yield Is Required: A new, updated, or restored formula must state the good finished output from one standard batch. Existing formulas without a confirmed yield stay blocked from production until reviewed.',
+            '- Production Deduction: When a production batch is recorded, the system deducts these ingredient quantities once for every batch planned, then records expected output, actual good output, and waste.',
         ];
 
         foreach ($rules as $i => $rule) {

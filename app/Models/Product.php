@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Exceptions\UserFacingException;
+use App\Support\SalesUnit;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -24,6 +26,26 @@ class Product extends Model
         'is_active'     => 'boolean',
     ];
 
+    public function setSalesUnitAttribute($value): void
+    {
+        $this->attributes['sales_unit'] = SalesUnit::singular($value);
+    }
+
+    public function getSalesUnitSingularAttribute(): string
+    {
+        return SalesUnit::singular($this->attributes['sales_unit'] ?? null);
+    }
+
+    public function getSalesUnitPluralAttribute(): string
+    {
+        return SalesUnit::plural($this->attributes['sales_unit'] ?? null);
+    }
+
+    public function salesUnitFor(float|int|string $quantity): string
+    {
+        return SalesUnit::forQuantity($this->attributes['sales_unit'] ?? null, $quantity);
+    }
+
     public function recipe()
     {
         return $this->hasOne(Recipe::class);
@@ -40,7 +62,7 @@ class Product extends Model
     public function reduceStock($quantity)
     {
         if ($this->stock_on_hand < $quantity) {
-            throw new \Exception("Insufficient stock for {$this->name}.");
+            throw new UserFacingException("There is not enough {$this->name} in stock for this action.");
         }
 
         $this->decrement('stock_on_hand', $quantity);

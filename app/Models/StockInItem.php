@@ -35,6 +35,11 @@ class StockInItem extends Model
         return $this->belongsTo(Ingredient::class);
     }
 
+    public function stockIn()
+    {
+        return $this->belongsTo(StockIn::class);
+    }
+
     public function unit()
     {
         return $this->belongsTo(Unit::class);

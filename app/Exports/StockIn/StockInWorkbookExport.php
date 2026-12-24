@@ -9,7 +9,7 @@ class StockInWorkbookExport implements WithMultipleSheets
     public function sheets(): array
     {
         return [
-            'Instructions'          => new StockInInstructionsSheet(),
+            'Instructions'          => new StockInMigrationGuideSheet(),
             'Ingredients Reference' => new StockInIngredientsLookupSheet(),
             'Purchase Units'        => new StockInUnitsLookupSheet(),
             'Data Entry'            => new StockInDataEntrySheet(),

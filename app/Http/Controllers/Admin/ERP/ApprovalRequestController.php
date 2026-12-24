@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\ERP;
 
 use App\Http\Controllers\Controller;
+use App\Exceptions\UserFacingException;
 use App\Mail\POS\SaleVoided;
 use App\Models\Admin;
 use App\Models\ApprovalRequest;
@@ -12,6 +13,7 @@ use App\Models\Product;
 use App\Models\Sale;
 use App\Services\Audit\AuditLogger;
 use App\Services\Sales\SaleVoidService;
+use App\Support\UserFacingError;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -57,7 +59,7 @@ class ApprovalRequestController extends Controller
                 $approval = ApprovalRequest::with('requester')->lockForUpdate()->findOrFail($approvalRequest->id);
 
                 if (!$approval->isPending()) {
-                    throw new \RuntimeException('This approval request is no longer pending.');
+                    throw new UserFacingException('This approval request is already closed and cannot be changed.');
                 }
 
                 $payloadUpdates = [];
@@ -72,20 +74,20 @@ class ApprovalRequestController extends Controller
                     $product = Product::lockForUpdate()->findOrFail($approval->payload['item_id'] ?? 0);
                     $previousQuantity = (float) $product->stock_on_hand;
                     if ($previousQuantity <= 0) {
-                        throw new \RuntimeException("{$product->name} is already at zero stock.");
+                        throw new UserFacingException("No stock was cleared because {$product->name} is already at zero.");
                     }
                     $product->update(['stock_on_hand' => 0]);
                     $payloadUpdates = [
                         'item_name' => $product->name,
                         'previous_quantity' => $previousQuantity,
-                        'unit' => $product->sales_unit ?: 'units',
+                        'unit' => $product->salesUnitFor($previousQuantity),
                     ];
                 } elseif ($approval->action === 'inventory.ingredient.clear') {
                     $ingredient = Ingredient::with('baseUnit')->findOrFail($approval->payload['item_id'] ?? 0);
                     $inventory = Inventory::where('ingredient_id', $ingredient->id)->lockForUpdate()->first();
                     $previousQuantity = (float) ($inventory?->quantity ?? 0);
                     if (!$inventory || $previousQuantity <= 0) {
-                        throw new \RuntimeException("{$ingredient->name} is already at zero stock.");
+                        throw new UserFacingException("No stock was cleared because {$ingredient->name} is already at zero.");
                     }
                     $inventory->update(['quantity' => 0]);
                     $payloadUpdates = [
@@ -94,7 +96,7 @@ class ApprovalRequestController extends Controller
                         'unit' => $ingredient->baseUnit?->symbol ?: 'base units',
                     ];
                 } else {
-                    throw new \RuntimeException('This approval action is not supported.');
+                    throw new UserFacingException('This approval action is no longer available.');
                 }
 
                 $approval->update([
@@ -122,9 +124,12 @@ class ApprovalRequestController extends Controller
                 ? 'The sale was voided, stock was restored, and the action was audited.'
                 : 'The stock was cleared only after your approval, and the action was audited.';
             alert()->success('Request Approved', $successMessage)->persistent('Close');
+        } catch (UserFacingException $exception) {
+            UserFacingError::log($exception, 'Approval could not be applied', ['approval_request_id' => $approvalRequest->id]);
+            alert()->info('Approval Not Applied', $exception->getMessage())->persistent('Close');
         } catch (\Throwable $exception) {
-            report($exception);
-            alert()->error('Approval Not Applied', $exception->getMessage())->persistent('Close');
+            UserFacingError::log($exception, 'Approval failed unexpectedly', ['approval_request_id' => $approvalRequest->id]);
+            alert()->error('Approval Not Applied', 'We could not apply this approval. No change has been confirmed. Please try again.')->persistent('Close');
         }
 
         return back();
@@ -141,7 +146,7 @@ class ApprovalRequestController extends Controller
                 $approval = ApprovalRequest::lockForUpdate()->findOrFail($approvalRequest->id);
 
                 if (!$approval->isPending()) {
-                    throw new \RuntimeException('This approval request is no longer pending.');
+                    throw new UserFacingException('This approval request is already closed and cannot be changed.');
                 }
 
                 $approval->update([
@@ -153,8 +158,13 @@ class ApprovalRequestController extends Controller
 
                 return $approval;
             });
-        } catch (\Throwable $exception) {
+        } catch (UserFacingException $exception) {
+            UserFacingError::log($exception, 'Approval rejection could not be applied', ['approval_request_id' => $approvalRequest->id]);
             alert()->info('Request Closed', $exception->getMessage())->persistent('Close');
+            return back();
+        } catch (\Throwable $exception) {
+            UserFacingError::log($exception, 'Approval rejection failed unexpectedly', ['approval_request_id' => $approvalRequest->id]);
+            alert()->error('Request Not Updated', 'We could not close this request. No change has been confirmed. Please try again.')->persistent('Close');
             return back();
         }
 

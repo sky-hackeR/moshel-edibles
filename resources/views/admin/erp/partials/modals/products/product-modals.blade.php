@@ -53,7 +53,7 @@
                             <div class="p-2.5 bg-light rounded-3 border h-100 text-center">
                                 <small class="text-muted font-size-11 text-uppercase fw-semibold d-block">Stock On Hand</small>
                                 <span class="fw-bold font-size-14 {{ $qty > 0 ? 'text-success' : 'text-danger' }}">
-                                    {{ number_format($qty, 0) }} {{ $product->sales_unit }}
+                                    {{ number_format($qty, 0) }} {{ $product->salesUnitFor($qty) }}
                                 </span>
                             </div>
                         </div>
@@ -95,7 +95,7 @@
                             <tbody>
                                 <tr>
                                     <td class="text-muted bg-light" style="width: 35%;">Sales Unit</td>
-                                    <td class="fw-bold text-dark">{{ $product->sales_unit }}</td>
+                                    <td class="fw-bold text-dark">{{ $product->sales_unit_singular }}</td>
                                 </tr>
                                 <tr>
                                     <td class="text-muted bg-light">Online Storefront</td>
@@ -159,7 +159,7 @@
                                 <label class="form-label fw-semibold font-size-12 text-dark mb-1">Sales Unit <span class="text-danger">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light text-muted border-end-0"><i class="bx bx-cube"></i></span>
-                                    <input type="text" name="sales_unit" class="form-control border-start-0 font-size-13" value="{{ $product->sales_unit }}" placeholder="Loaf / Pcs / Box" required>
+                                    <input type="text" name="sales_unit" class="form-control border-start-0 font-size-13" value="{{ $product->sales_unit_singular }}" placeholder="Loaf / Piece / Box" required>
                                 </div>
                             </div>
                         </div>

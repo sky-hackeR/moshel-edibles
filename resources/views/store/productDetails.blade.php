@@ -82,7 +82,7 @@
                                 <h3 class="wow fadeInUp mb-0" data-wow-delay="0.2s" style="font-size: 30px; font-weight: 700; color: var(--accent-color);">
                                     ₦{{ number_format($storeProduct->product->selling_price, 2) }}
                                 </h3>
-                                <span class="text-muted" style="font-size: 15px; font-weight: 500;">/ {{ $storeProduct->product->sales_unit }}</span>
+                                <span class="text-muted" style="font-size: 15px; font-weight: 500;">/ {{ $storeProduct->product->sales_unit_singular }}</span>
                                 @if($storeProduct->product->stock_on_hand > 0)
                                     <span class="badge bg-success py-1 px-3 rounded-pill" style="font-size: 12px;">Available Fresh</span>
                                 @else

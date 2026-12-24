@@ -20,6 +20,8 @@
         var fileSizeEl = zone.querySelector('.excel-dropzone-filesize');
         var clearBtn = zone.querySelector('.excel-dropzone-clear');
         var submitBtn = form ? form.querySelector('.excel-upload-submit') : null;
+        var modal = zone.closest('.excel-bulk-modal');
+        var analysisSkeleton = modal ? modal.querySelector('[data-excel-analysis-skeleton]') : null;
 
         if (!input) return;
 
@@ -85,14 +87,49 @@
         }
 
         if (form && submitBtn) {
-            form.addEventListener('submit', function () {
+            form.dataset.defaultSubmitHtml = submitBtn.innerHTML;
+
+            form.addEventListener('submit', function (event) {
+                if (!input.files || !input.files.length) {
+                    return;
+                }
+
+                if (form.dataset.submitting === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                form.dataset.submitting = 'true';
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="bx bx-loader-alt bx-spin me-1"></i> Preparing Preview...';
+                if (analysisSkeleton) {
+                    analysisSkeleton.classList.remove('d-none');
+                    analysisSkeleton.setAttribute('aria-hidden', 'false');
+                }
             });
         }
     }
 
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-excel-dropzone]').forEach(initDropzone);
+    });
+
+    window.addEventListener('pageshow', function () {
+        document.querySelectorAll('[data-excel-upload-form]').forEach(function (form) {
+            var submitBtn = form.querySelector('.excel-upload-submit');
+            var input = form.querySelector('.excel-dropzone-input');
+            var modal = form.closest('.excel-bulk-modal');
+            var analysisSkeleton = modal ? modal.querySelector('[data-excel-analysis-skeleton]') : null;
+
+            form.dataset.submitting = 'false';
+            if (submitBtn) {
+                submitBtn.disabled = !input || !input.files || !input.files.length;
+                submitBtn.innerHTML = form.dataset.defaultSubmitHtml || '<i class="bx bx-show me-1 font-size-14"></i> Preview &amp; Analyze Changes';
+            }
+            if (analysisSkeleton) {
+                analysisSkeleton.classList.add('d-none');
+                analysisSkeleton.setAttribute('aria-hidden', 'true');
+            }
+        });
     });
 })();

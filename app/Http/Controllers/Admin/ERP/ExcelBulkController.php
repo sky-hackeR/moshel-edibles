@@ -10,7 +10,11 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Maatwebsite\Excel\Validators\ValidationException as ExcelValidationException;
+use App\Exceptions\UserFacingException;
 use App\Services\Excel\BulkImportDiffService;
+use App\Services\Excel\OpeningStockWorkbookService;
+use App\Services\Excel\HistoricStockInWorkbookService;
+use App\Support\UserFacingError;
 use Alert;
 
 // Exports
@@ -25,10 +29,7 @@ use App\Exports\Customers\CustomerWorkbookExport;
 // Imports
 use App\Imports\Ingredients\IngredientWorkbookImport;
 use App\Imports\Products\ProductWorkbookImport;
-use App\Imports\StockIn\StockInWorkbookImport;
 use App\Imports\Recipes\RecipeWorkbookImport;
-use App\Imports\OpeningStock\OpeningStockWorkbookImport;
-use App\Imports\Customers\CustomerWorkbookImport;
 
 class ExcelBulkController extends Controller
 {
@@ -76,9 +77,15 @@ class ExcelBulkController extends Controller
             ], now()->addHours(2));
 
             return redirect()->route('admin.excel.preview', $token);
+        } catch (UserFacingException $e) {
+            @unlink($fullPath);
+            UserFacingError::log($e, 'Workbook upload needs correction', ['domain' => $domain]);
+            alert()->error('Workbook Needs Attention', $e->getMessage())->persistent('Close');
+            return redirect()->back();
         } catch (\Throwable $e) {
             @unlink($fullPath);
-            alert()->error('Analysis Failed', 'Could not parse workbook: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook upload analysis failed', ['domain' => $domain]);
+            alert()->error('Workbook Could Not Be Read', 'We could not read this workbook. Download a fresh template, check the file, and try again.')->persistent('Close');
             return redirect()->back();
         }
     }
@@ -212,7 +219,8 @@ class ExcelBulkController extends Controller
             $toastMsg = $clearRow ? "Row {$excelRow} removed from this upload." : "Row {$excelRow} updated and re-analyzed.";
             alert()->success('Preview Updated', $toastMsg);
         } catch (\Throwable $e) {
-            alert()->error('Update Failed', 'Could not update row: ' . $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook preview row update failed', ['domain' => $domain, 'excel_row' => $excelRow]);
+            alert()->error('Preview Not Updated', 'We could not update that preview row. Please try again.')->persistent('Close');
         }
 
         return redirect()->route('admin.excel.preview', $token);
@@ -264,6 +272,15 @@ class ExcelBulkController extends Controller
         $analysis = $staged['analysis'];
         $summary  = $analysis['summary'] ?? [];
 
+        if ($domain === 'customers') {
+            alert()->warning('Customer Import Unavailable', 'Customer workbooks are available for download only.')->persistent('Close');
+            return redirect()->route('customers');
+        }
+        if (in_array($domain, ['stockIn', 'openingStock'], true) && ($analysis['stock_workbook_version'] ?? null) !== 1) {
+            alert()->warning('Fresh Workbook Required', 'This preview was created using an older workbook. Please download a fresh workbook and review it again.')->persistent('Close');
+            return redirect()->route($domain === 'stockIn' ? 'stockIn' : 'openingStock');
+        }
+
         // Server-side enforcement: block commit if preview detected blocking errors
         $blockingErrorCount = (int) ($summary['error'] ?? 0) + (int) ($summary['delete_blocked'] ?? 0);
         if ($blockingErrorCount > 0) {
@@ -293,16 +310,10 @@ class ExcelBulkController extends Controller
                     Excel::import($import, $filePath);
                     break;
                 case 'stockIn':
-                    $import = new StockInWorkbookImport();
-                    Excel::import($import, $filePath);
+                    app(HistoricStockInWorkbookService::class)->apply($analysis, $request->user('admin')?->id, $request->user('staff')?->id);
                     break;
                 case 'openingStock':
-                    $import = new OpeningStockWorkbookImport();
-                    Excel::import($import, $filePath);
-                    break;
-                case 'customers':
-                    $import = new CustomerWorkbookImport();
-                    Excel::import($import, $filePath);
+                    app(OpeningStockWorkbookService::class)->apply($analysis, $request->user('admin')?->id, $request->user('staff')?->id);
                     break;
                 default:
                     throw new \Exception("Unknown domain {$domain}");
@@ -335,8 +346,13 @@ class ExcelBulkController extends Controller
             $messages = collect($e->errors())->flatten()->take(4)->implode('; ');
             alert()->error('Workbook Validation Failed', $messages)->persistent('Close');
             return redirect()->route('admin.excel.preview', $token);
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'Workbook import needs correction', ['domain' => $domain]);
+            alert()->error('Workbook Needs Attention', $e->getMessage())->persistent('Close');
+            return redirect()->route('admin.excel.preview', $token);
         } catch (\Throwable $e) {
-            alert()->error('Import Failed', $e->getMessage())->persistent('Close');
+            UserFacingError::log($e, 'Workbook import failed', ['domain' => $domain]);
+            alert()->error('Import Not Applied', 'We could not apply this workbook. No changes were saved. Check the preview and try again.')->persistent('Close');
             return redirect()->route('admin.excel.preview', $token);
         }
 
@@ -438,6 +454,11 @@ class ExcelBulkController extends Controller
 
     public function uploadStockIn(Request $request)
     {
+        if (!$request->boolean('historic_migration_confirmation')) {
+            alert()->warning('Confirmation Required', 'Bulk Stock-In is reserved for historic purchase migration. Please confirm that this workbook is not a new daily purchase before uploading.')->persistent('Close');
+            return redirect()->back();
+        }
+
         return $this->stageAndPreview($request, 'stockIn');
     }
 
@@ -466,6 +487,11 @@ class ExcelBulkController extends Controller
 
     public function uploadOpeningStock(Request $request)
     {
+        if (!$request->boolean('formal_stock_count_confirmation')) {
+            alert()->warning('Confirmation Required', 'Opening Stock workbooks are only for onboarding balances or a completed formal physical stock count. Please confirm this before uploading.')->persistent('Close');
+            return redirect()->back();
+        }
+
         return $this->stageAndPreview($request, 'openingStock');
     }
 
@@ -489,6 +515,6 @@ class ExcelBulkController extends Controller
 
     public function uploadCustomers(Request $request)
     {
-        return $this->stageAndPreview($request, 'customers');
+        abort(403, 'Customer workbooks are available for download only.');
     }
 }

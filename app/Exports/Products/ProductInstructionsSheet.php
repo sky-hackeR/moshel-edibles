@@ -51,7 +51,7 @@ class ProductInstructionsSheet implements WithTitle, WithStyles
         $columns = [
             ['A', 'Action', 'REQUIRED', 'Dropdown: NEW, UPDATE, DELETE, KEEP, RESTORE', 'KEEP = leave unchanged. UPDATE = update existing product. NEW = add new product. DELETE = request removal. RESTORE = unarchive a previously deleted product.'],
             ['B', 'Product Name', 'REQUIRED', 'Text (Max 190 chars)', 'The finished retail product name (e.g., "Family Loaf 800g", "Meat Pie Deluxe").'],
-            ['C', 'Sales Unit', 'REQUIRED', 'Text (Max 20 chars)', 'The selling unit printed on POS and customer receipts (e.g., Loaf, Pcs, Box).'],
+            ['C', 'Sales Unit', 'REQUIRED', 'Text (Max 20 chars)', 'Use the singular selling unit, such as Loaf, Piece, Box, or Pack. The system uses the correct plural automatically.'],
             ['D', 'Selling Price (₦)', 'REQUIRED', 'Number >= 0', 'The retail selling price in Naira (₦). Commas (e.g., 30,000.00) are supported.'],
             ['E', 'Status', 'REQUIRED', 'Dropdown: Active / Inactive', 'Active = Available on POS and Storefront. Inactive = Hidden without losing history.'],
             ['F', 'Current Stock (Info)', 'Read-Only', 'System Information', 'Locked reference showing current stock on hand. New products always start with 0 stock.'],

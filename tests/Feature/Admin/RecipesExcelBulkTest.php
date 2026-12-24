@@ -86,7 +86,7 @@ class RecipesExcelBulkTest extends TestCase
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Data Entry');
         $sheet->fromArray([
-            'Recipe Action', 'Product Name', 'Recipe Name', 'Ingredient Name', 'Recipe Unit', 'Quantity',
+            'Recipe Action', 'Product Name', 'Recipe Name', 'Ingredient Name', 'Recipe Unit', 'Quantity', 'Standard Batch Yield',
             'Recipe Notes', 'Current Formula (Info)', 'Row Status (Auto)', 'Product Internal ID', 'Ingredient Internal ID',
         ], null, 'A1');
         foreach ($rows as $index => $row) {
@@ -114,9 +114,9 @@ class RecipesExcelBulkTest extends TestCase
         return basename(parse_url((string) $response->headers->get('Location'), PHP_URL_PATH));
     }
 
-    private function row(string $action, Product $product, string $recipeName, Ingredient $ingredient, Unit $unit, float $quantity, string $note = ''): array
+    private function row(string $action, Product $product, string $recipeName, Ingredient $ingredient, Unit $unit, float $quantity, string $note = '', ?float $yield = 12): array
     {
-        return [$action, $product->name, $recipeName, $ingredient->name, $unit->symbol, $quantity, $note, '', '', $product->id, $ingredient->id];
+        return [$action, $product->name, $recipeName, $ingredient->name, $unit->symbol, $quantity, $yield, $note, '', '', $product->id, $ingredient->id];
     }
 
     public function test_recipe_workbook_has_one_protected_formula_sheet_per_product(): void
@@ -124,7 +124,7 @@ class RecipesExcelBulkTest extends TestCase
         $gram = $this->unit('Gram', 'g');
         $product = $this->product('Chocolate Cake');
         $ingredient = $this->ingredient('Cake Flour', $gram);
-        $recipe = Recipe::create(['product_id' => $product->id, 'name' => 'Chocolate Cake Standard', 'is_active' => true]);
+        $recipe = Recipe::create(['product_id' => $product->id, 'name' => 'Chocolate Cake Standard', 'standard_yield_quantity' => 12, 'yield_confirmed_at' => now(), 'is_active' => true]);
         RecipeItem::create(['recipe_id' => $recipe->id, 'ingredient_id' => $ingredient->id, 'unit_id' => $gram->id, 'quantity' => 500, 'base_quantity' => 500]);
 
         $raw = Excel::raw(new RecipeWorkbookExport(), \Maatwebsite\Excel\Excel::XLSX);
@@ -135,25 +135,26 @@ class RecipesExcelBulkTest extends TestCase
 
         $this->assertSame(['Instructions & Rules', 'Products Reference', 'Ingredients Reference', 'Chocolate Cake'], $spreadsheet->getSheetNames());
         $sheet = $spreadsheet->getSheetByName('Chocolate Cake');
-        $this->assertSame('Ingredient Name', $sheet->getCell('A9')->getValue());
-        $this->assertSame('Product Internal ID', $sheet->getCell('H9')->getValue());
+        $this->assertSame('Ingredient Name', $sheet->getCell('A10')->getValue());
+        $this->assertSame('Product Internal ID', $sheet->getCell('H10')->getValue());
         $this->assertSame('Chocolate Cake', $sheet->getCell('B2')->getValue());
         $this->assertSame('Chocolate Cake Standard', $sheet->getCell('B3')->getValue());
-        $this->assertSame('KEEP', $sheet->getCell('B5')->getValue());
-        foreach (['A2', 'A3', 'A4', 'A5'] as $cell) {
+        $this->assertSame(12.0, (float) $sheet->getCell('B4')->getValue());
+        $this->assertSame('KEEP', $sheet->getCell('B6')->getValue());
+        foreach (['A2', 'A3', 'A4', 'A5', 'A6', 'A7'] as $cell) {
             $this->assertTrue((bool) $sheet->getStyle($cell)->getFont()->getBold(), "{$cell} should be bold for clear formula context.");
         }
-        foreach (['B2', 'B3', 'B4', 'B5'] as $cell) {
+        foreach (['B2', 'B3', 'B4', 'B5', 'B6', 'B7'] as $cell) {
             $this->assertFalse((bool) $sheet->getStyle($cell)->getFont()->getBold(), "{$cell} should remain regular text.");
         }
-        $this->assertSame($product->id, $sheet->getCell('H10')->getValue());
+        $this->assertSame($product->id, $sheet->getCell('H11')->getValue());
         $this->assertFalse($sheet->getColumnDimension('F')->getVisible());
         $this->assertFalse($sheet->getColumnDimension('G')->getVisible());
         $this->assertFalse($sheet->getColumnDimension('H')->getVisible());
-        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('B5')->getDataValidation()->getFormula1());
+        $this->assertSame('"NEW,UPDATE,KEEP,RESTORE"', $sheet->getCell('B6')->getDataValidation()->getFormula1());
         $this->assertTrue((bool) $sheet->getProtection()->getSheet());
         $this->assertSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('B3')->getProtection()->getLocked());
-        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('H10')->getProtection()->getLocked());
+        $this->assertNotSame(Protection::PROTECTION_UNPROTECTED, $sheet->getStyle('H11')->getProtection()->getLocked());
     }
 
     public function test_product_formula_tabs_keep_products_visually_separate(): void
@@ -163,8 +164,8 @@ class RecipesExcelBulkTest extends TestCase
         $sausageRoll = $this->product('Sausage Roll');
         $flour = $this->ingredient('Bread Flour', $gram);
         $sausage = $this->ingredient('Sausage Filling', $gram);
-        $breadRecipe = Recipe::create(['product_id' => $bread->id, 'name' => 'Bread Standard', 'is_active' => true]);
-        $sausageRecipe = Recipe::create(['product_id' => $sausageRoll->id, 'name' => 'Sausage Roll Standard', 'is_active' => true]);
+        $breadRecipe = Recipe::create(['product_id' => $bread->id, 'name' => 'Bread Standard', 'standard_yield_quantity' => 8, 'yield_confirmed_at' => now(), 'is_active' => true]);
+        $sausageRecipe = Recipe::create(['product_id' => $sausageRoll->id, 'name' => 'Sausage Roll Standard', 'standard_yield_quantity' => 20, 'yield_confirmed_at' => now(), 'is_active' => true]);
         RecipeItem::create(['recipe_id' => $breadRecipe->id, 'ingredient_id' => $flour->id, 'unit_id' => $gram->id, 'quantity' => 500, 'base_quantity' => 500]);
         RecipeItem::create(['recipe_id' => $sausageRecipe->id, 'ingredient_id' => $sausage->id, 'unit_id' => $gram->id, 'quantity' => 120, 'base_quantity' => 120]);
 
@@ -176,9 +177,9 @@ class RecipesExcelBulkTest extends TestCase
 
         $this->assertNotNull($spreadsheet->getSheetByName('Bread'));
         $this->assertNotNull($spreadsheet->getSheetByName('Sausage Roll'));
-        $this->assertSame('Bread Flour', $spreadsheet->getSheetByName('Bread')->getCell('A10')->getValue());
-        $this->assertSame('Sausage Filling', $spreadsheet->getSheetByName('Sausage Roll')->getCell('A10')->getValue());
-        $this->assertNotSame('Sausage Filling', $spreadsheet->getSheetByName('Bread')->getCell('A10')->getValue());
+        $this->assertSame('Bread Flour', $spreadsheet->getSheetByName('Bread')->getCell('A11')->getValue());
+        $this->assertSame('Sausage Filling', $spreadsheet->getSheetByName('Sausage Roll')->getCell('A11')->getValue());
+        $this->assertNotSame('Sausage Filling', $spreadsheet->getSheetByName('Bread')->getCell('A11')->getValue());
     }
 
     public function test_downloaded_formula_with_a_legacy_unit_round_trips_without_error(): void
@@ -223,10 +224,11 @@ class RecipesExcelBulkTest extends TestCase
         $spreadsheet = IOFactory::load($path);
         $sheet = $spreadsheet->getSheetByName('Vanilla Cake');
         $sheet->setCellValue('B3', 'Vanilla Cake Standard');
-        $sheet->setCellValue('B5', 'UPDATE');
-        $sheet->setCellValue('A11', $sugar->name);
-        $sheet->setCellValue('B11', $gram->symbol);
-        $sheet->setCellValue('C11', 180);
+        $sheet->setCellValue('B4', 12);
+        $sheet->setCellValue('B6', 'UPDATE');
+        $sheet->setCellValue('A12', $sugar->name);
+        $sheet->setCellValue('B12', $gram->symbol);
+        $sheet->setCellValue('C12', 180);
         IOFactory::createWriter($spreadsheet, 'Xlsx')->save($path);
 
         $upload = new UploadedFile($path, 'product-scoped-recipes.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
@@ -274,8 +276,41 @@ class RecipesExcelBulkTest extends TestCase
 
         $this->actingAs($admin, 'admin')->post(route('admin.excel.commit', $token))->assertRedirect();
         $this->assertSame(2, Recipe::count());
-        $this->assertCount(2, Recipe::where('product_id', $cake->id)->firstOrFail()->items);
+        $cakeRecipe = Recipe::where('product_id', $cake->id)->firstOrFail();
+        $this->assertCount(2, $cakeRecipe->items);
+        $this->assertSame(12.0, (float) $cakeRecipe->standard_yield_quantity);
+        $this->assertNotNull($cakeRecipe->yield_confirmed_at);
         $this->assertCount(1, Recipe::where('product_id', $cookie->id)->firstOrFail()->items);
+    }
+
+    public function test_changed_formula_requires_a_standard_batch_yield(): void
+    {
+        $admin = $this->admin();
+        $gram = $this->unit('Gram', 'g');
+        $flour = $this->ingredient('Cake Flour', $gram);
+        $cake = $this->product('Yield Review Cake');
+        $recipe = Recipe::create([
+            'product_id' => $cake->id,
+            'name' => 'Legacy Cake Formula',
+            'is_active' => true,
+        ]);
+        RecipeItem::create([
+            'recipe_id' => $recipe->id,
+            'ingredient_id' => $flour->id,
+            'unit_id' => $gram->id,
+            'quantity' => 500,
+            'base_quantity' => 500,
+        ]);
+
+        $response = $this->actingAs($admin, 'admin')->post(route('admin.excel.recipes.upload'), [
+            'excel_file' => $this->workbook([
+                $this->row('UPDATE', $cake, 'Legacy Cake Formula', $flour, $gram, 500, '', null),
+            ]),
+        ]);
+
+        $analysis = Cache::get('excel_staging_' . $this->token($response))['analysis'];
+        $this->assertSame(1, $analysis['summary']['error']);
+        $this->assertStringContainsString('Standard Batch Yield is required', $analysis['items'][0]['error']);
     }
 
     public function test_invalid_formula_group_blocks_the_entire_workbook_without_partial_recipe_changes(): void

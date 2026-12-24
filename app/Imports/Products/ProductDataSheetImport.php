@@ -2,8 +2,10 @@
 
 namespace App\Imports\Products;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Product;
 use App\Services\Excel\ProductDeletionEvaluator;
+use App\Support\SalesUnit;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -34,7 +36,8 @@ class ProductDataSheetImport implements ToCollection, WithHeadingRow
                 $excelRow     = $index + 2;
                 $rawAction    = strtoupper(trim((string) ($row['action'] ?? '')));
                 $name         = trim((string) ($row['product_name'] ?? ''));
-                $salesUnit    = trim((string) ($row['sales_unit'] ?? ''));
+                $rawSalesUnit = trim((string) ($row['sales_unit'] ?? ''));
+                $salesUnit    = $rawSalesUnit === '' ? '' : SalesUnit::singular($rawSalesUnit);
                 $rawPrice     = preg_replace('/[₦,\s]/u', '', trim((string) ($row['selling_price'] ?? $row['selling_price_n'] ?? '')));
                 $rawStatus    = trim((string) ($row['status'] ?? $row['is_active'] ?? ''));
                 $rawStockInfo = trim((string) ($row['current_stock_info'] ?? ''));
@@ -249,7 +252,7 @@ class ProductDataSheetImport implements ToCollection, WithHeadingRow
 
             if (!empty($blockingErrors)) {
                 $this->errorsList = $blockingErrors;
-                throw new \RuntimeException(implode(' | ', array_slice($blockingErrors, 0, 5)));
+                throw new UserFacingException(implode(' | ', array_slice($blockingErrors, 0, 5)));
             }
         });
     }

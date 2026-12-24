@@ -40,7 +40,7 @@ class OpeningStockSystemLedgerSheet implements WithTitle, WithStyles
             $sheet->setCellValue("A{$rowNum}", 'product');
             $sheet->setCellValue("B{$rowNum}", $p->id);
             $sheet->setCellValue("C{$rowNum}", $p->name);
-            $sheet->setCellValue("D{$rowNum}", $p->sales_unit);
+            $sheet->setCellValue("D{$rowNum}", $p->sales_unit_singular);
             $sheet->setCellValue("E{$rowNum}", (float) $p->stock_on_hand);
             $sheet->setCellValue("F{$rowNum}", (float) $p->selling_price);
             $rowNum++;

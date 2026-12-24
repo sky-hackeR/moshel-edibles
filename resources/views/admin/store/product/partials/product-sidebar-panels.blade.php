@@ -106,7 +106,7 @@
                 <h6 class="mb-0 fw-bold text-dark text-truncate">{{ $product->name }}</h6>
                 <span class="text-muted font-size-11 d-block">ERP SKU / ID: #{{ $product->id }}</span>
                 <span class="badge bg-white text-secondary border font-size-10 text-uppercase fw-semibold mt-0.5">
-                    Unit: {{ $product->sales_unit }}
+                    Unit: {{ $product->sales_unit_singular }}
                 </span>
             </div>
         </div>
@@ -126,7 +126,7 @@
                     <span class="fw-bold text-dark font-size-14">
                         {{ number_format($product->stock_on_hand, 2) }}
                     </span>
-                    <span class="text-muted font-size-11 text-uppercase">{{ $product->sales_unit }}</span>
+                    <span class="text-muted font-size-11 text-uppercase">{{ $product->salesUnitFor($product->stock_on_hand) }}</span>
                 </div>
             </div>
 

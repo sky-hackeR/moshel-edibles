@@ -30,7 +30,7 @@
                             <label class="form-label fw-semibold font-size-12 text-dark mb-1">Sales Unit <span class="text-danger">*</span></label>
                             <div class="input-group">
                                 <span class="input-group-text bg-light text-muted border-end-0"><i class="bx bx-cube"></i></span>
-                                <input type="text" name="sales_unit" class="form-control border-start-0 font-size-13" placeholder="e.g. Loaf, Pcs, Box, Pack" required>
+                                <input type="text" name="sales_unit" class="form-control border-start-0 font-size-13" placeholder="e.g. Loaf, Piece, Box, Pack" required>
                             </div>
                         </div>
                     </div>

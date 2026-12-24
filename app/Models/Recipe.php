@@ -13,8 +13,16 @@ class Recipe extends Model
     protected $fillable = [
         'name',
         'product_id',
+        'standard_yield_quantity',
+        'yield_confirmed_at',
         'note',
         'is_active'
+    ];
+
+    protected $casts = [
+        'standard_yield_quantity' => 'float',
+        'yield_confirmed_at' => 'datetime',
+        'is_active' => 'boolean',
     ];
 
     public function items()

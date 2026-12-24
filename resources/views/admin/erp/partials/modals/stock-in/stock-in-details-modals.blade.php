@@ -20,6 +20,11 @@
             </div>
 
             <div class="modal-body p-4">
+                @if($stock->source_document_key)
+                    <div class="alert alert-info font-size-12">
+                        Historic invoice {{ $stock->source_document_reference }} was recorded for reference and did not add stock or change inventory cost.
+                    </div>
+                @endif
                 {{-- Quick Summary Info Grid --}}
                 <div class="row g-2 mb-4">
                     <div class="col-sm-6 col-md-3">
@@ -118,7 +123,7 @@
             <div class="modal-footer bg-light border-top px-4 py-2.5 d-flex justify-content-between">
                 <div class="font-size-11 text-muted">
                     <i class="mdi mdi-account-circle-outline me-1"></i> Recorded by: 
-                    <strong>{{ $stock->admin->name ?? $stock->staff->name ?? 'System Admin' }}</strong> on {{ $stock->created_at->format('M d, Y h:i A') }}
+                    <strong>{{ $stock->staff->name ?? $stock->admin->name ?? 'System Admin' }}</strong> on {{ $stock->created_at->format('M d, Y h:i A') }}
                 </div>
                 <button type="button" class="btn btn-secondary rounded-pill px-4 font-size-12" data-bs-dismiss="modal">Close</button>
             </div>

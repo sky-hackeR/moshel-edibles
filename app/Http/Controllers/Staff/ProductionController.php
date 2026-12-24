@@ -20,6 +20,14 @@ use App\Models\Inventory;
 // Mailables
 use App\Mail\Production\BatchCompleted;
 use App\Mail\Production\InsufficientStock;
+use App\Exceptions\UserFacingException;
+use App\Exceptions\ProductionStockUnavailableException;
+use App\Exceptions\IdempotencyConflictException;
+use App\Exceptions\IdempotencyPayloadMismatchException;
+use App\Services\Idempotency\IdempotencyService;
+use App\Services\Production\ProductionBatchService;
+use App\Support\UserFacingError;
+use Illuminate\Support\Str;
 
 class ProductionController extends Controller
 {
@@ -38,10 +46,13 @@ class ProductionController extends Controller
             $recipe = $product->recipe;
             $items = [];
             $hasRecipe = $recipe && $recipe->items->isNotEmpty();
+            $hasConfirmedYield = $hasRecipe
+                && (float) $recipe->standard_yield_quantity > 0
+                && $recipe->yield_confirmed_at !== null;
 
             if ($hasRecipe) {
                 foreach ($recipe->items as $item) {
-                    $baseQtyPerUnit = $item->unit ? $item->unit->toBase($item->quantity) : (float) $item->quantity;
+                    $baseQtyPerBatch = (float) $item->base_quantity;
                     $inv = $inventories->get($item->ingredient_id);
                     $stockAvailable = $inv ? (float) $inv->quantity : 0.0;
                     $avgCost = $inv ? (float) $inv->average_cost : 0.0;
@@ -52,7 +63,7 @@ class ProductionController extends Controller
                         'name' => $item->ingredient->name ?? 'Unknown Ingredient',
                         'recipe_qty' => (float) $item->quantity,
                         'recipe_unit' => $item->unit->symbol ?? '',
-                        'base_qty_per_unit' => (float) $baseQtyPerUnit,
+                        'base_qty_per_batch' => $baseQtyPerBatch,
                         'base_unit' => $baseSymbol,
                         'stock_available' => (float) $stockAvailable,
                         'average_cost' => (float) $avgCost,
@@ -63,10 +74,13 @@ class ProductionController extends Controller
             return [$product->id => [
                 'id' => $product->id,
                 'name' => $product->name,
-                'sales_unit' => $product->sales_unit ?? 'Units',
+                'sales_unit_singular' => $product->sales_unit_singular,
+                'sales_unit_plural' => $product->sales_unit_plural,
                 'selling_price' => (float) ($product->selling_price ?? 0),
                 'stock_on_hand' => (float) ($product->stock_on_hand ?? 0),
                 'has_recipe' => $hasRecipe,
+                'has_confirmed_yield' => $hasConfirmedYield,
+                'standard_yield_quantity' => $hasConfirmedYield ? (float) $recipe->standard_yield_quantity : null,
                 'items' => $items,
             ]];
         });
@@ -81,6 +95,7 @@ class ProductionController extends Controller
             'products' => $products,
             'stats' => $stats,
             'productionMatrix' => $productionMatrix,
+            'productionIdempotencyKey' => (string) Str::uuid(),
         ]);
     }
 
@@ -127,106 +142,77 @@ class ProductionController extends Controller
     /**
      * Record new production batch (Staff Version)
      */
-    public function recordProduction(Request $request) {
+    public function recordProduction(
+        Request $request,
+        ProductionBatchService $productionBatches,
+        IdempotencyService $idempotency,
+    ) {
+        if (!$request->filled('idempotency_key')) {
+            $request->merge(['idempotency_key' => (string) Str::uuid()]);
+        }
+
         $validator = Validator::make($request->all(), [
             'product_id' => 'required|exists:products,id',
-            'quantity'   => 'required|numeric|min:0.01',
+            'batch_count' => ['required', 'numeric', 'min:0.001', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 3)) > 0.0000001) {
+                    $fail('Planned batches may use at most three decimal places.');
+                }
+            }],
+            'actual_output_quantity' => ['required', 'numeric', 'min:0.01', function ($attribute, $value, $fail) {
+                if (abs((float) $value - round((float) $value, 2)) > 0.0000001) {
+                    $fail('Actual good output may use at most two decimal places.');
+                }
+            }],
             'notes'      => 'nullable|string',
             'produced_at'=> 'nullable|date',
+            'idempotency_key' => 'required|string|max:191',
         ]);
 
         if ($validator->fails()) {
-            alert()->error('Validation Error', $validator->messages()->first())->persistent('Close');
+            alert()->error('Production Details Need Attention', 'Please choose a product and enter positive planned batches and actual good output.')->persistent('Close');
             return redirect()->back()->withInput();
         }
 
-        $product = Product::with(['recipe.items.ingredient', 'recipe.items.unit'])
-            ->where('is_active', true)
-            ->findOrFail($request->product_id);
-
-        if (!$product->recipe || $product->recipe->items->isEmpty()) {
-            alert()->error('Invalid Operation', 'Product has no recipe or recipe is empty')->persistent('Close');
-            return redirect()->back();
-        }
-
-        DB::beginTransaction();
-
         try {
-            $totalCost = 0;
-            $itemsData = [];
-            $finalProducedAt = $request->produced_at ? Carbon::parse($request->produced_at) : now();
+            [$production, $replayed] = $productionBatches->record(
+                $request,
+                Auth::guard('staff')->user(),
+                'staff',
+                $idempotency,
+            );
 
-            foreach ($product->recipe->items->sortBy('ingredient_id') as $item) {
-                $baseQtyPerUnit = $item->unit->toBase($item->quantity); 
-                $totalRequiredBaseQty = $baseQtyPerUnit * $request->quantity;
-
-                $inventory = Inventory::where('ingredient_id', $item->ingredient_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                if (!$inventory || $inventory->quantity < $totalRequiredBaseQty) {
-                    $neededAmount = $totalRequiredBaseQty;
-                    $ingredientName = $item->ingredient->name;
-                    $this->notifyStockFailure($product, $ingredientName, $neededAmount);
-
-                    throw new \Exception(
-                        "Insufficient stock for {$ingredientName}. Needed: " . 
-                        number_format($neededAmount, 2) . " " . ($item->unit->base_unit ?? 'units')
-                    );
-                }
-
-                $unitCost = $inventory->average_cost;
-                $itemCost = $totalRequiredBaseQty * $unitCost;
-
-                $inventory->decrement('quantity', $totalRequiredBaseQty);
-
-                $itemsData[] = [
-                    'ingredient_id' => $item->ingredient_id,
-                    'quantity_used' => $totalRequiredBaseQty,
-                    'unit_cost'     => $unitCost,
-                    'total_cost'    => $itemCost,
-                ];
-
-                $totalCost += $itemCost;
+            $production->load('product');
+            if ($replayed) {
+                alert()->info('Production Already Recorded', 'This batch was already recorded, so no ingredients or finished stock were changed again.')->persistent('Close');
+                return redirect()->back();
             }
-
-            $unitCost = $totalCost / $request->quantity;
-            $sellingPrice = $product->selling_price ?? 0;
-            $expectedRevenue = $sellingPrice * $request->quantity;
-            $profit = $expectedRevenue - $totalCost;
-
-            // 1. Save the production log (Capturing Staff ID)
-            $production = Production::create([
-                'product_id'       => $product->id,
-                'staff_id'         => Auth::guard('staff')->id(), 
-                'admin_id'         => null,
-                'quantity'         => $request->quantity,
-                'unit_cost'        => $unitCost,
-                'total_cost'       => $totalCost,
-                'selling_price'    => $sellingPrice,
-                'expected_revenue' => $expectedRevenue,
-                'profit'           => $profit,
-                'notes'            => $request->notes,
-                'produced_at'      => $finalProducedAt,
-                'created_at'       => $finalProducedAt,
-            ]);
-
-            foreach ($itemsData as $data) {
-                $production->items()->create($data);
-            }
-
-            $product->increment('stock_on_hand', $request->quantity);
-
-            DB::commit();
 
             $this->notifyProductionSuccess($production);
 
-            alert()->success('Success', "Produced {$request->quantity} {$product->sales_unit}(s). Stock updated.")->persistent('Close');
+            $output = rtrim(rtrim(number_format($production->actual_output_quantity, 3, '.', ''), '0'), '.');
+            $unit = $production->product->salesUnitFor($production->actual_output_quantity);
+            alert()->success('Production Recorded', "Recorded {$production->batch_count} planned batch(es) and {$output} {$unit} of good output. Stock has been updated.")->persistent('Close');
             return redirect()->back();
 
-        } catch (\Exception $e) {
-            DB::rollBack();
-            alert()->error('Production Failed', $e->getMessage())->persistent('Close');
+        } catch (ProductionStockUnavailableException $e) {
+            $product = Product::find($request->product_id);
+            if ($product) {
+                $this->notifyStockFailure($product, $e->ingredientName, $e->requiredQuantity);
+            }
+            UserFacingError::log($e, 'Staff production blocked by stock', ['product_id' => $request->product_id]);
+            alert()->error('Production Not Recorded', $e->getMessage())->persistent('Close');
+            return redirect()->back()->withInput();
+        } catch (IdempotencyConflictException|IdempotencyPayloadMismatchException $e) {
+            UserFacingError::log($e, 'Staff production duplicate request prevented', ['product_id' => $request->product_id]);
+            alert()->info('Production Is Still Being Confirmed', 'We are already checking this batch. Please wait a moment before trying again.')->persistent('Close');
+            return redirect()->back()->withInput();
+        } catch (UserFacingException $e) {
+            UserFacingError::log($e, 'Staff production was blocked', ['product_id' => $request->product_id]);
+            alert()->error('Production Not Recorded', $e->getMessage())->persistent('Close');
+            return redirect()->back();
+        } catch (\Throwable $e) {
+            UserFacingError::log($e, 'Staff production failed unexpectedly', ['product_id' => $request->product_id]);
+            alert()->error('Production Not Recorded', 'We could not record this production batch. No stock change has been confirmed. Please try again.')->persistent('Close');
             return redirect()->back();
         }
     }

@@ -78,7 +78,7 @@
                                                 {{ $itemTitle }}
                                             </a>
                                         </h3>
-                                        <p>₦{{ number_format($item['unit_price'], 2) }} per {{ $item['product']->sales_unit }}</p>
+                                        <p>₦{{ number_format($item['unit_price'], 2) }} per {{ $item['product']->sales_unit_singular }}</p>
                                         
                                         <div class="store-line-item-actions">
                                             <label for="quantity-{{ $item['product']->id }}" class="mb-0">Qty:</label>

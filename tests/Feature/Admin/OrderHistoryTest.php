@@ -101,6 +101,8 @@ class OrderHistoryTest extends TestCase
         $response->assertSee($sale->reference_no);
         $response->assertSee('saleDetailsModal');
         $response->assertSee('thermalPrintContent');
+        $response->assertSee('receiptDetailsSkeleton', false);
+        $response->assertSee('printReceiptButton');
     }
 
     public function test_staff_can_view_redesigned_sales_history_page()

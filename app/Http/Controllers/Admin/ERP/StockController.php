@@ -23,6 +23,7 @@ use App\Models\Ingredient;
 use App\Models\Inventory;
 use App\Models\StockIn;
 use App\Models\StockInItem;
+use App\Support\UserFacingError;
 
 class StockController extends Controller
 {
@@ -58,12 +59,12 @@ class StockController extends Controller
             ->get();
 
         $stats = [
-            'today' => StockIn::whereDate('created_at', today())->count(),
-            'month' => StockInItem::whereMonth('created_at', now()->month)
-                        ->whereYear('created_at', now()->year)
+            'today' => StockIn::whereDate('purchase_date', today())->count(),
+            'month' => StockInItem::whereHas('stockIn', fn ($query) => $query->whereMonth('purchase_date', now()->month)
+                        ->whereYear('purchase_date', now()->year))
                         ->sum('total_price'),
-            'items' => StockInItem::whereDate('created_at', today())->count(),
-            'last'  => StockIn::latest('created_at')->latest('id')->value('purchase_date'),
+            'items' => StockInItem::whereHas('stockIn', fn ($query) => $query->whereDate('purchase_date', today()))->count(),
+            'last'  => StockIn::latest('purchase_date')->latest('id')->value('purchase_date'),
         ];
 
         return view('admin.erp.inventory.stock-in', [
@@ -90,6 +91,17 @@ class StockController extends Controller
             'items.*.quantity'       => 'required|numeric|min:0.001',
             'items.*.total_price'    => 'required|numeric|min:0',
         ]);
+
+        $validator->after(function ($validator) use ($request) {
+            foreach ((array) $request->input('items', []) as $index => $item) {
+                if (!is_array($item)) continue;
+                $ingredient = Ingredient::with('baseUnit')->where('is_active', true)->find($item['ingredient_id'] ?? null);
+                $unit = Unit::active()->forPurchase()->find($item['unit_id'] ?? null);
+                if (!$ingredient || !$ingredient->baseUnit || !$unit || $unit->base_multiplier <= 0 || $unit->unit_type !== $ingredient->baseUnit->unit_type) {
+                    $validator->errors()->add("items.{$index}.unit_id", 'Choose an active ingredient and a compatible purchase unit for each line.');
+                }
+            }
+        });
 
         if ($validator->fails()) {
             alert()->error('Validation Error', $validator->messages()->first());
@@ -163,10 +175,10 @@ class StockController extends Controller
 
             return back();
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
-            Log::error("Stock In failed: " . $e->getMessage());
-            alert()->error('Error', 'Transaction failed: ' . $e->getMessage());
+            UserFacingError::log($e, 'Stock-in transaction failed');
+            alert()->error('Stock Not Added', 'We could not record this stock-in. No inventory change has been confirmed. Please try again.');
             return back();
         }
     }

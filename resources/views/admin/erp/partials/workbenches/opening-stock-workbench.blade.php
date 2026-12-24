@@ -47,9 +47,9 @@
                                                 <option value="{{ $product->id }}"
                                                         data-name="{{ $product->name }}"
                                                         data-stock="{{ $product->stock_on_hand }}"
-                                                        data-unit="{{ $product->sales_unit }}"
+                                                        data-unit="{{ $product->sales_unit_singular }}"
                                                         data-price="{{ $product->selling_price }}">
-                                                    {{ $product->name }} (Current: {{ number_format($product->stock_on_hand, 0) }} {{ $product->sales_unit }} · ₦{{ number_format($product->selling_price, 2) }})
+                                                    {{ $product->name }} (Current: {{ number_format($product->stock_on_hand, 0) }} {{ $product->salesUnitFor($product->stock_on_hand) }} · ₦{{ number_format($product->selling_price, 2) }})
                                                 </option>
                                             @endforeach
                                         </select>

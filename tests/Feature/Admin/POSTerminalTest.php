@@ -86,6 +86,32 @@ class POSTerminalTest extends TestCase
         $response->assertSee('posSearchInput');
     }
 
+    public function test_admin_and_staff_product_cards_keep_special_characters_and_a_valid_click_handler(): void
+    {
+        $admin = $this->createAdmin();
+        $staff = $this->createStaff();
+        $product = $this->createProduct('Baker\'s "Special" & <Bread>', 5, 1500, 'Loaf');
+
+        foreach (['admin' => $admin, 'staff' => $staff] as $guard => $user) {
+            auth()->forgetGuards();
+            $response = $this->actingAs($user, $guard)->get('/' . $guard . '/pos');
+            $response->assertOk();
+
+            $document = new \DOMDocument();
+            $previous = libxml_use_internal_errors(true);
+            $document->loadHTML($response->getContent());
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            $xpath = new \DOMXPath($document);
+            $wrapper = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " product-card-wrapper ") and @data-id="' . $product->id . '"]')->item(0);
+            $this->assertNotNull($wrapper);
+            $this->assertSame($product->name, $wrapper->getAttribute('data-product-name'));
+            $card = $xpath->query('.//div[contains(concat(" ", normalize-space(@class), " "), " pos-product-card ")]', $wrapper)->item(0);
+            $this->assertNotNull($card);
+            $this->assertSame('handleProductCardClick(this)', $card->getAttribute('onclick'));
+        }
+    }
+
     public function test_admin_can_process_sale_with_receipt_data()
     {
         $admin = $this->createAdmin();
@@ -176,6 +202,56 @@ class POSTerminalTest extends TestCase
         ]);
     }
 
+    public function test_pos_replay_with_the_same_key_creates_one_sale_and_deducts_stock_once()
+    {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct('Replay Protected Roll', 2.0, 500.0, 'Pcs');
+        $payload = [
+            'payment_method' => 'Cash',
+            'cart_items' => [[
+                'product_id' => $product->id,
+                'quantity' => 1,
+                'price' => 500,
+            ]],
+            'total_amount' => 500,
+            'discount_amount' => 0,
+            'payable_amount' => 500,
+        ];
+        $headers = ['Idempotency-Key' => 'pos-replay-key'];
+
+        $first = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', $payload, $headers);
+        $second = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', $payload, $headers);
+
+        $first->assertOk();
+        $second->assertOk();
+        $this->assertSame($first->json('reference_no'), $second->json('reference_no'));
+        $this->assertSame(1, Sale::count());
+        $this->assertSame(1.0, (float) $product->fresh()->stock_on_hand);
+    }
+
+    public function test_invalid_idempotency_key_uses_a_safe_pos_message(): void
+    {
+        $admin = $this->createAdmin();
+        $product = $this->createProduct('Safe Key Pie', 3.0, 500.0, 'Pcs');
+
+        $response = $this->actingAs($admin, 'admin')->postJson('/admin/processSale', [
+            'payment_method' => 'Cash',
+            'cart_items' => [[
+                'product_id' => $product->id,
+                'quantity' => 1,
+            ]],
+        ], [
+            'Idempotency-Key' => str_repeat('x', 192),
+        ]);
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'success' => false,
+                'message' => 'We could not safely confirm this sale. Refresh the POS and try again.',
+            ])
+            ->assertDontSee('idempotency key');
+    }
+
     public function test_sale_fails_when_stock_is_insufficient()
     {
         $admin = $this->createAdmin();
@@ -198,9 +274,10 @@ class POSTerminalTest extends TestCase
         $response = $this->actingAs($admin, 'admin')
             ->postJson('/admin/processSale', $payload);
 
-        $response->assertStatus(500);
+        $response->assertStatus(422);
         $response->assertJson([
             'success' => false,
+            'message' => 'There is not enough Cupcake in stock to complete this sale.',
         ]);
         $this->assertEquals(2, $product->fresh()->stock_on_hand);
     }

@@ -24,10 +24,10 @@
                 </p>
             </div>
             <div class="page-title-right d-flex align-items-center flex-wrap gap-2">
-                @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['bulk.customers.download', 'bulk.customers.upload']))
-                    <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold" data-bs-toggle="modal" data-bs-target="#bulkCustomersModal">
-                        <i class="bx bxs-file-export me-1 align-middle"></i> Excel Bulk Workbook
-                    </button>
+                @if(auth('admin')->check() || auth('staff')->user()?->hasPermission('bulk.customers.download'))
+                    <a href="{{ route('admin.excel.customers.download') }}" class="btn btn-outline-success btn-sm rounded-pill px-3 shadow-sm font-size-12 fw-semibold">
+                        <i class="bx bxs-file-export me-1 align-middle"></i> Download Customer Register
+                    </a>
                 @endif
                 @if(auth('admin')->check() || auth('staff')->user()?->hasAnyPermission(['sales.view.own', 'sales.view.team', 'sales.view.all']))
                     <a href="{{ auth('staff')->check() ? url('/staff/salesHistory') : url('/admin/salesHistory') }}" class="btn btn-outline-secondary btn-sm rounded-pill px-3 shadow-sm font-size-12">
@@ -279,22 +279,5 @@
 
 {{-- MODALS: VIEW CUSTOMER & DELETE CONFIRMATION --}}
 @include('admin.store.customers.partials.customer-modals', ['customers' => $customers])
-
-@include('admin.erp.partials.modals.excel-bulk-modal', [
-    'modalId' => 'bulkCustomersModal',
-    'title' => 'Customer Register & Accounts',
-    'subtitle' => 'Import new storefront customers or update existing contact details',
-    'icon' => 'bx-group',
-    'accent' => '#0284C7',
-    'downloadRoute' => route('admin.excel.customers.download'),
-    'uploadRoute' => route('admin.excel.customers.upload'),
-    'canDownload' => auth('admin')->check() || auth('staff')->user()?->hasPermission('bulk.customers.download'),
-    'canUpload' => auth('admin')->check() || (auth('staff')->user()?->hasPermission('bulk.customers.upload') && auth('staff')->user()?->hasPermission('bulk.customers.preview')),
-    'sheetsDesc' => [
-        'Instructions & Rules' => 'Contact field requirements, status options, and account rules.',
-        'Customer Snapshot' => 'Read-only list of registered customer accounts and status.',
-        'Data Entry' => 'Active sheet for adding or updating customer records in bulk.',
-    ]
-])
 
 @endsection

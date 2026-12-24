@@ -1,6 +1,6 @@
 @extends('admin.layout.error')
 
-@section('title', '500 - Internal Server Error')
+@section('title', 'Something Went Wrong')
 
 @section('content')
 <div class="row justify-content-center">
@@ -14,9 +14,9 @@
             </div>
 
             <div class="admin-error-code error-500 mb-2">500</div>
-            <h4 class="text-dark fw-bold mb-2">Internal System Disruption</h4>
+            <h4 class="text-dark fw-bold mb-2">We Could Not Complete That Action</h4>
             <p class="text-muted font-size-14 mb-4 mx-auto" style="max-width: 440px;">
-                An unexpected system exception interrupted this administrative operation. Diagnostic details have been logged automatically.
+                Something went wrong while completing this action. Please try again. If it continues, contact the store owner with the time it happened.
             </p>
 
             {{-- SMART ACTIONS --}}
@@ -39,10 +39,9 @@
                 @endif
             </div>
 
-            {{-- DIAGNOSTIC / SUPPORT HINT --}}
             <div class="pt-4 mt-4 border-top text-muted font-size-12">
                 <p class="mb-1 text-muted">
-                    <i class="bx bx-info-circle me-1 text-danger"></i> If this disruption is persistent across database transactions, inspect the system audit logs or contact engineering support.
+                    <i class="bx bx-info-circle me-1 text-danger"></i> No technical details are shown here, so your account and business information stay protected.
                 </p>
                 <div class="d-flex align-items-center justify-content-center gap-2 mt-2">
                     <a href="{{ url('/') }}" class="text-muted text-decoration-none">

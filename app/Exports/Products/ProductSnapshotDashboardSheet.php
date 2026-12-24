@@ -58,7 +58,7 @@ class ProductSnapshotDashboardSheet implements WithTitle, WithStyles
 
             $sheet->setCellValue("A{$rowNum}", $p->id);
             $sheet->setCellValue("B{$rowNum}", $p->name);
-            $sheet->setCellValue("C{$rowNum}", $p->sales_unit);
+            $sheet->setCellValue("C{$rowNum}", $p->sales_unit_singular);
             $sheet->setCellValue("D{$rowNum}", $price);
             $sheet->setCellValue("E{$rowNum}", $stock);
             $sheet->setCellValue("F{$rowNum}", $val);
@@ -106,7 +106,7 @@ class ProductSnapshotDashboardSheet implements WithTitle, WithStyles
             foreach ($archived as $p) {
                 $sheet->setCellValue("A{$r}", $p->id);
                 $sheet->setCellValue("B{$r}", $p->name);
-                $sheet->setCellValue("C{$r}", $p->sales_unit);
+                $sheet->setCellValue("C{$r}", $p->sales_unit_singular);
                 $sheet->setCellValue("D{$r}", (float) $p->selling_price);
                 $sheet->setCellValue("E{$r}", $p->deleted_at ? $p->deleted_at->format('d M Y H:i') : '-');
                 $sheet->setCellValue("F{$r}", 'Archived');

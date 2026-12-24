@@ -45,8 +45,8 @@
             </div>
             <div class="d-flex align-items-center flex-wrap gap-2">
                 @if($canBulkStockInDownload || $canBulkStockInUpload)
-                    <button type="button" class="btn btn-outline-success rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkStockInModal">
-                        <i class="bx bxs-file-export me-1"></i> Excel Bulk Workbook
+                    <button type="button" class="btn btn-outline-warning rounded-pill px-3 py-1.5 font-size-12 fw-medium shadow-sm" data-bs-toggle="modal" data-bs-target="#bulkStockInModal">
+                        <i class="bx bx-history me-1"></i> Historic Migration Workbook
                     </button>
                 @endif
                 @if($canCreateStockIn)
@@ -235,7 +235,7 @@
                             {{-- RECORDED BY --}}
                             <td data-order="{{ $stock->created_at->timestamp }}">
                                 <div class="text-dark font-size-12 fw-medium">
-                                    <i class="mdi mdi-account-circle-outline me-1 text-primary"></i>{{ $stock->admin->name ?? $stock->staff->name ?? 'System Admin' }}
+                                    <i class="mdi mdi-account-circle-outline me-1 text-primary"></i>{{ $stock->staff->name ?? $stock->admin->name ?? 'System Admin' }}
                                 </div>
                                 <small class="text-muted font-size-11" title="{{ $stock->created_at->format('M d, Y h:i A') }}">
                                     {{ $stock->created_at->diffForHumans() }}
@@ -287,19 +287,24 @@
 
 @include('admin.erp.partials.modals.excel-bulk-modal', [
     'modalId' => 'bulkStockInModal',
-    'title' => 'Stock-In & Supplier Purchases',
-    'subtitle' => 'Record bulk raw material deliveries and recalculate average costs',
+    'title' => 'Historic Stock-In Migration',
+    'subtitle' => 'Use once for verified historic supplier invoices — daily purchases belong in Record New Purchase',
     'icon' => 'bx-cart-add',
     'accent' => '#0D9488',
     'downloadRoute' => route('admin.excel.stockIn.download'),
     'uploadRoute' => route('admin.excel.stockIn.upload'),
     'canDownload' => $canBulkStockInDownload,
     'canUpload' => $canBulkStockInUpload,
+    'uploadAcknowledgement' => [
+        'field' => 'historic_migration_confirmation',
+        'label' => 'I confirm this workbook contains historic supplier invoices, not a new day-to-day purchase.',
+        'help' => 'Imported invoices do not change current stock or costs. Repeat imports with the same supplier and invoice reference are blocked.',
+    ],
     'sheetsDesc' => [
-        'Instructions & Rules' => 'Supplier invoice rules, date formats, and average-costing guide.',
+        'Instructions & Rules' => 'Historic-migration rules, invoice identity, date formats, and average-costing guide.',
         'Ingredients Reference' => 'Master list of active raw materials and current stock.',
         'Purchase Units' => 'Recognized packaging units (kg, pcs, bag) and conversion ratios.',
-        'Data Entry' => 'Invoice lines sheet. Groups rows by date & supplier into vouchers.',
+        'Data Entry' => 'Historic invoice lines. A supplier invoice reference is required to prevent duplicate migration.',
     ]
 ])
 

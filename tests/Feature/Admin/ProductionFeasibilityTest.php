@@ -47,6 +47,9 @@ class ProductionFeasibilityTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('Production Feasibility Engine');
         $response->assertSee('Live Pantry Audit');
+        $response->assertSee('data-inventory-status-url="' . route('admin.production.inventoryStatus', [], false) . '"', false);
+        $response->assertSee('renderIngredientTableSkeleton', false);
+        $response->assertSee('syncLiveInventory({ showSkeleton: true });', false);
         $response->assertViewHas('productionMatrix');
     }
 
@@ -78,5 +81,32 @@ class ProductionFeasibilityTest extends TestCase
             'inventories',
         ]);
         $response->assertJson(['status' => 'success']);
+    }
+
+    public function test_staff_with_only_production_workspace_access_can_poll_ingredient_availability(): void
+    {
+        $staff = Staff::create([
+            'name' => 'Production Viewer',
+            'email' => 'production-viewer-' . uniqid() . '@example.test',
+            'password' => bcrypt('secret123'),
+        ]);
+        $staff->directPermissions()->attach(
+            \App\Models\Permission::where('name', 'production.view')->value('id')
+        );
+
+        $this->actingAs($staff, 'staff')
+            ->get(route('staff.production.inventoryStatus'))
+            ->assertOk()
+            ->assertJson(['status' => 'success']);
+    }
+
+    public function test_staff_production_page_uses_the_staff_inventory_sync_endpoint(): void
+    {
+        $staff = $this->createStaff();
+
+        $this->actingAs($staff, 'staff')
+            ->get('/staff/production')
+            ->assertOk()
+            ->assertSee('data-inventory-status-url="' . route('staff.production.inventoryStatus', [], false) . '"', false);
     }
 }

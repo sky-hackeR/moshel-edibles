@@ -2,6 +2,7 @@
 
 namespace App\Services\Excel;
 
+use App\Exceptions\UserFacingException;
 use App\Models\Customer;
 use App\Models\Ingredient;
 use App\Models\OpeningStock;
@@ -10,6 +11,7 @@ use App\Models\Recipe;
 use App\Models\RecipeItem;
 use App\Models\StockIn;
 use App\Models\Unit;
+use App\Support\SalesUnit;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -20,6 +22,20 @@ class BulkImportDiffService
 {
     public function analyze(string $domain, string $filePath, string $originalFilename): array
     {
+        if ($domain === 'openingStock') {
+            $analysis = app(OpeningStockWorkbookService::class)->inspect($filePath);
+            $analysis['domain'] = $domain;
+            $analysis['filename'] = $originalFilename;
+            $analysis['stock_workbook_version'] = 1;
+            return $analysis;
+        }
+        if ($domain === 'stockIn') {
+            $analysis = app(HistoricStockInWorkbookService::class)->inspect($filePath);
+            $analysis['domain'] = $domain;
+            $analysis['filename'] = $originalFilename;
+            $analysis['stock_workbook_version'] = 1;
+            return $analysis;
+        }
         $rows = $domain === 'recipes'
             ? app(RecipeWorkbookReader::class)->read($filePath)
             : $this->readDataEntrySheet($filePath, $domain);
@@ -179,14 +195,14 @@ class BulkImportDiffService
 
         foreach ($signatures as $otherDomain => $sig) {
             if ($otherDomain !== $expectedDomain && $matchesSignature($sig)) {
-                throw new \RuntimeException(
+                throw new UserFacingException(
                     "Wrong workbook uploaded: this file is a {$sig['label']} workbook, not a {$expectedLabel} workbook. Please upload the {$expectedLabel} workbook."
                 );
             }
         }
 
         $reqList = implode(', ', $signatures[$expectedDomain]['required']);
-        throw new \RuntimeException(
+        throw new UserFacingException(
             "Invalid workbook format for {$expectedLabel}: required column(s) ({$reqList}) were not found on the Data Entry sheet. Please download and use a fresh {$expectedLabel} workbook."
         );
     }
@@ -229,6 +245,8 @@ class BulkImportDiffService
                     'recipe_name' => $group['recipe_name'],
                     'recipe_action' => $group['action'],
                     'recipe_note' => $group['note'],
+                    'standard_yield_quantity' => $group['standard_yield_quantity'],
+                    'sales_unit' => $product?->sales_unit_singular ?? 'Unit',
                     'formula_lines' => $lineItems,
                 ];
                 continue;
@@ -247,9 +265,11 @@ class BulkImportDiffService
 
             if ($operation === 'create') {
                 $diffs[] = ['field' => 'New Recipe', 'old' => 'None', 'new' => $group['recipe_name']];
+                $diffs[] = ['field' => 'Standard Batch Yield', 'old' => '-', 'new' => $group['standard_yield_quantity'] . ' ' . $product->salesUnitFor($group['standard_yield_quantity'])];
                 $diffs[] = ['field' => 'Formula', 'old' => '-', 'new' => $newFormula];
             } elseif ($operation === 'restore') {
                 $diffs[] = ['field' => 'Archived Recipe', 'old' => $existingRecipe?->name ?? 'Archived formula', 'new' => $group['recipe_name'] . ' (restored)'];
+                $diffs[] = ['field' => 'Standard Batch Yield', 'old' => $existingRecipe?->standard_yield_quantity ?? '(Not confirmed)', 'new' => $group['standard_yield_quantity'] . ' ' . $product->salesUnitFor($group['standard_yield_quantity'])];
                 $diffs[] = ['field' => 'Formula', 'old' => 'Archived definition', 'new' => $newFormula];
             } elseif ($operation === 'update') {
                 if ($existingRecipe->name !== $group['recipe_name']) {
@@ -257,6 +277,16 @@ class BulkImportDiffService
                 }
                 if (trim((string) $existingRecipe->note) !== trim((string) $group['note'])) {
                     $diffs[] = ['field' => 'Recipe Notes', 'old' => $existingRecipe->note ?: '(Empty)', 'new' => $group['note'] ?: '(Cleared)'];
+                }
+                if (abs((float) $existingRecipe->standard_yield_quantity - (float) $group['standard_yield_quantity']) > 0.000001) {
+                    $oldYield = (float) $existingRecipe->standard_yield_quantity;
+                    $diffs[] = [
+                        'field' => 'Standard Batch Yield',
+                        'old' => $oldYield > 0
+                            ? $oldYield . ' ' . $product->salesUnitFor($oldYield)
+                            : 'Needs review',
+                        'new' => $group['standard_yield_quantity'] . ' ' . $product->salesUnitFor($group['standard_yield_quantity']),
+                    ];
                 }
                 $diffs[] = ['field' => 'Formula Lines', 'old' => $oldFormula, 'new' => $newFormula];
             }
@@ -272,6 +302,8 @@ class BulkImportDiffService
                 'recipe_name' => $group['recipe_name'],
                 'recipe_action' => $group['action'],
                 'recipe_note' => $group['note'],
+                'standard_yield_quantity' => $group['standard_yield_quantity'],
+                'sales_unit' => $product?->sales_unit_singular ?? 'Unit',
                 'formula_lines' => $lineItems,
             ];
         }
@@ -910,7 +942,8 @@ class BulkImportDiffService
             $excelRow     = (int) ($row['_excel_row'] ?? ($rowIndex + 2));
             $rawAction    = strtoupper(trim((string) ($row['action'] ?? '')));
             $name         = trim((string) ($row['product_name'] ?? ''));
-            $salesUnit    = trim((string) ($row['sales_unit'] ?? ''));
+            $rawSalesUnit = trim((string) ($row['sales_unit'] ?? ''));
+            $salesUnit    = $rawSalesUnit === '' ? '' : SalesUnit::singular($rawSalesUnit);
             $rawPrice     = preg_replace('/[₦,\s]/u', '', trim((string) ($row['selling_price'] ?? $row['selling_price_n'] ?? '')));
             $rawStatus    = trim((string) ($row['status'] ?? $row['is_active'] ?? ''));
             $rawStockInfo = trim((string) ($row['current_stock_info'] ?? ''));
@@ -1016,7 +1049,7 @@ class BulkImportDiffService
                 }
 
                 $eval = $evaluator->evaluate($product);
-                $unit = $product->sales_unit ?? 'Pcs';
+                $unit = $product->salesUnitFor($eval['stock_qty']);
 
                 if ($eval['eligible']) {
                     $summary['delete_eligible']++;
@@ -1238,7 +1271,7 @@ class BulkImportDiffService
                         'potential_matches' => [[
                             'id'         => $trashedExact->id,
                             'name'       => $trashedExact->name,
-                            'base_unit'  => $trashedExact->sales_unit ?? 'Pcs',
+                            'base_unit'  => $trashedExact->sales_unit_singular ?? 'Piece',
                             'stock'      => (float) ($trashedExact->stock_on_hand ?? 0),
                             'similarity' => 100,
                             'is_trashed' => true,
@@ -1329,7 +1362,8 @@ class BulkImportDiffService
                 $summary['unchanged']++;
             }
 
-            $stockInfo = number_format((float) ($product->stock_on_hand ?? 0), 0) . ' ' . ($product->sales_unit ?? $salesUnit);
+            $stockQuantity = (float) ($product->stock_on_hand ?? 0);
+            $stockInfo = number_format($stockQuantity, 0) . ' ' . $product->salesUnitFor($stockQuantity);
 
             $items[] = [
                 'excel_row'  => $excelRow,
@@ -1346,7 +1380,7 @@ class BulkImportDiffService
             if (!isset($seenDbIds[$dbProd->id])) {
                 $summary['omitted']++;
                 $stockQty = number_format((float) ($dbProd->stock_on_hand ?? 0), 0);
-                $unitSym  = $dbProd->sales_unit ?? 'Pcs';
+                $unitSym  = $dbProd->salesUnitFor($dbProd->stock_on_hand ?? 0);
                 $items[] = [
                     'excel_row'  => null,
                     'identifier' => $dbProd->name,
@@ -1381,7 +1415,7 @@ class BulkImportDiffService
                 $matches[] = [
                     'id'         => $existing->id,
                     'name'       => $existing->name,
-                    'base_unit'  => $existing->sales_unit ?? 'Pcs',
+                    'base_unit'  => $existing->sales_unit_singular ?? 'Piece',
                     'stock'      => (float) ($existing->stock_on_hand ?? 0),
                     'similarity' => 100,
                     'is_trashed' => $existing->deleted_at !== null,
@@ -1402,7 +1436,7 @@ class BulkImportDiffService
                 $matches[] = [
                     'id'         => $existing->id,
                     'name'       => $existing->name,
-                    'base_unit'  => $existing->sales_unit ?? 'Pcs',
+                    'base_unit'  => $existing->sales_unit_singular ?? 'Piece',
                     'stock'      => (float) ($existing->stock_on_hand ?? 0),
                     'similarity' => round($pct),
                     'is_trashed' => $existing->deleted_at !== null,
@@ -1544,7 +1578,7 @@ class BulkImportDiffService
                         'identifier' => "Product: {$product->name}",
                         'action'     => 'update',
                         'diffs'      => [
-                            ['field' => 'Stock Ledger Count', 'old' => number_format($currentStock, 2) . ' ' . $product->sales_unit, 'new' => number_format($countedQty, 2) . ' ' . $product->sales_unit . " ({$varianceStr})"],
+                            ['field' => 'Stock Ledger Count', 'old' => number_format($currentStock, 2) . ' ' . $product->salesUnitFor($currentStock), 'new' => number_format($countedQty, 2) . ' ' . $product->salesUnitFor($countedQty) . " ({$varianceStr})"],
                         ],
                         'details'    => "Physical count discrepancy detected: {$varianceStr} units adjustment.",
                         'error'      => null,

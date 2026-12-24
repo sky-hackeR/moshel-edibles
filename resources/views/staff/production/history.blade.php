@@ -24,7 +24,7 @@
 
     @php
         $totalBatches = $history->count();
-        $totalUnitsProduced = $history->sum('quantity');
+        $totalUnitsProduced = $history->sum('actual_output_quantity');
     @endphp
 
     {{-- SUMMARY KPI CARDS --}}
@@ -98,7 +98,9 @@
                             <tbody>
                                 @forelse($history as $record)
                                     @php
-                                        $salesUnit = $record->product->sales_unit ?? 'Units';
+                                        $actualOutput = $record->actual_output_quantity;
+                                        $unitSource = $record->product_unit_snapshot ?? $record->product->sales_unit ?? 'Unit';
+                                        $salesUnit = \App\Support\SalesUnit::forQuantity($unitSource, $actualOutput);
                                     @endphp
                                     <tr>
                                         <td class="text-muted font-size-12 fw-bold">
@@ -119,8 +121,11 @@
                                         </td>
                                         <td class="text-center">
                                             <span class="badge bg-soft-primary text-primary font-size-13 px-2 py-1 fw-bold">
-                                                {{ number_format($record->quantity) }} {{ $salesUnit }}
+                                                {{ rtrim(rtrim(number_format($actualOutput, 3, '.', ''), '0'), '.') }} {{ $salesUnit }}
                                             </span>
+                                            @if($record->batch_count !== null)
+                                                <div class="text-muted font-size-11 mt-1">{{ rtrim(rtrim(number_format($record->batch_count, 3, '.', ''), '0'), '.') }} planned {{ (float) $record->batch_count === 1.0 ? 'batch' : 'batches' }}</div>
+                                            @endif
                                         </td>
                                         <td class="text-center">
                                             <span class="badge bg-soft-success text-success font-size-12 px-2 py-1 fw-bold">

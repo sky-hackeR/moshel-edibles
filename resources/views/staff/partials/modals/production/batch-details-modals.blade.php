@@ -1,7 +1,9 @@
 {{-- REDESIGNED DETAIL MODALS --}}
 @foreach($history as $record)
     @php
-        $modalSalesUnit = $record->product->sales_unit ?? 'Units';
+        $modalOutput = $record->actual_output_quantity;
+        $modalUnitSource = $record->product_unit_snapshot ?? $record->product->sales_unit ?? 'Unit';
+        $modalSalesUnit = \App\Support\SalesUnit::forQuantity($modalUnitSource, $modalOutput);
     @endphp
     <div class="modal fade" id="viewBatch{{ $record->id }}" tabindex="-1" aria-labelledby="batchTitle{{ $record->id }}" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -28,7 +30,10 @@
                     <div class="p-3 bg-light rounded border mb-4 d-flex justify-content-between align-items-center">
                         <div>
                             <small class="text-muted d-block text-uppercase font-size-11 fw-bold">Total Batch Yield</small>
-                            <h4 class="fw-bold text-primary mb-0 font-size-18">{{ number_format($record->quantity) }} {{ $modalSalesUnit }}</h4>
+                            <h4 class="fw-bold text-primary mb-0 font-size-18">{{ rtrim(rtrim(number_format($modalOutput, 3, '.', ''), '0'), '.') }} {{ $modalSalesUnit }}</h4>
+                            @if($record->batch_count !== null)
+                                <small class="text-muted d-block mt-1">{{ rtrim(rtrim(number_format($record->batch_count, 3, '.', ''), '0'), '.') }} planned {{ (float) $record->batch_count === 1.0 ? 'batch' : 'batches' }}@if($record->expected_output_quantity !== null), expected {{ rtrim(rtrim(number_format($record->expected_output_quantity, 3, '.', ''), '0'), '.') }} {{ \App\Support\SalesUnit::forQuantity($modalUnitSource, $record->expected_output_quantity) }}@endif</small>
+                            @endif
                         </div>
                         <span class="badge bg-soft-success text-success font-size-12 px-3 py-2 fw-bold">
                             <i class="bx bx-check-circle me-1"></i> Recorded Successfully
