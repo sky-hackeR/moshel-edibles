@@ -26,7 +26,7 @@
     <meta content="skyhackeR" name="author" />
 
     <link rel="shortcut icon" href="{{ !empty($pageGlobalData->setting) ? asset($pageGlobalData->setting->favicon) : '' }}">
-
+    
     <!-- Bootstrap & App CSS -->
     <link href="{{ asset('assets/css/bootstrap.min.css') }}" rel="stylesheet" />
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" />
@@ -463,7 +463,7 @@
                         <a href="{{ url('/admin/adminList') }}"><i class="bx bx-user"></i><span>Admins</span></a>
                     </li>
                     <li data-workspace="system">
-                        <a href="{{ url('/admin/staffList') }}"><i class="bx bx-user-check"></i><span>Production Staff</span></a>
+                        <a href="{{ url('/admin/staffList') }}"><i class="bx bx-user-check"></i><span>Staff</span></a>
                     </li>
 
                     <!-- ========================================== -->

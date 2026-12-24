@@ -86,6 +86,32 @@ class POSTerminalTest extends TestCase
         $response->assertSee('posSearchInput');
     }
 
+    public function test_admin_and_staff_product_cards_keep_special_characters_and_a_valid_click_handler(): void
+    {
+        $admin = $this->createAdmin();
+        $staff = $this->createStaff();
+        $product = $this->createProduct('Baker\'s "Special" & <Bread>', 5, 1500, 'Loaf');
+
+        foreach (['admin' => $admin, 'staff' => $staff] as $guard => $user) {
+            auth()->forgetGuards();
+            $response = $this->actingAs($user, $guard)->get('/' . $guard . '/pos');
+            $response->assertOk();
+
+            $document = new \DOMDocument();
+            $previous = libxml_use_internal_errors(true);
+            $document->loadHTML($response->getContent());
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            $xpath = new \DOMXPath($document);
+            $wrapper = $xpath->query('//div[contains(concat(" ", normalize-space(@class), " "), " product-card-wrapper ") and @data-id="' . $product->id . '"]')->item(0);
+            $this->assertNotNull($wrapper);
+            $this->assertSame($product->name, $wrapper->getAttribute('data-product-name'));
+            $card = $xpath->query('.//div[contains(concat(" ", normalize-space(@class), " "), " pos-product-card ")]', $wrapper)->item(0);
+            $this->assertNotNull($card);
+            $this->assertSame('handleProductCardClick(this)', $card->getAttribute('onclick'));
+        }
+    }
+
     public function test_admin_can_process_sale_with_receipt_data()
     {
         $admin = $this->createAdmin();

@@ -750,7 +750,7 @@
                         $distinctUnits = $products->pluck('sales_unit')->filter()->unique()->values();
                     @endphp
                     @foreach($distinctUnits as $unit)
-                        <button type="button" class="pos-filter-chip" data-unit="{{ strtolower($unit) }}" onclick="setUnitFilter('{{ strtolower($unit) }}', this)">
+                        <button type="button" class="pos-filter-chip" data-unit="{{ strtolower($unit) }}" onclick="setUnitFilter(this.dataset.unit, this)">
                             <i class="bx bx-tag-alt"></i> {{ ucfirst($unit) }}
                         </button>
                     @endforeach
@@ -770,13 +770,14 @@
                         <div class="col-sm-6 col-md-4 col-xl-3 product-card-wrapper" 
                              data-id="{{ $product->id }}"
                              data-name="{{ strtolower($product->name) }}"
+                             data-product-name="{{ $product->name }}"
                              data-price="{{ (float)$product->selling_price }}"
                              data-stock="{{ $stock }}"
                              data-unit="{{ strtolower($product->sales_unit_singular) }}"
                              data-unit-singular="{{ $product->sales_unit_singular }}"
                              data-unit-plural="{{ $product->sales_unit_plural }}">
                             <div class="pos-product-card {{ $isOut ? 'out-of-stock' : '' }}" 
-                                 onclick="handleProductClick({{ $product->id }}, @json($product->name), {{ (float) $product->selling_price }}, {{ $stock }}, @json($product->sales_unit_singular), @json($product->sales_unit_plural))">
+                                 onclick="handleProductCardClick(this)">
                                 
                                 {{-- PRODUCT THUMBNAIL (WITH FLOATING IN-CART BADGE OVERLAY) --}}
                                 <div class="pos-product-thumb">
@@ -1285,6 +1286,24 @@
         return Math.abs(Number(quantity) - 1) < 0.000001 ? singularUnit : pluralUnit;
     }
 
+    function escapePosText(value) {
+        const element = document.createElement('span');
+        element.textContent = value ?? '';
+        return element.innerHTML;
+    }
+
+    function handleProductCardClick(card) {
+        const product = card.closest('.product-card-wrapper').dataset;
+        handleProductClick(
+            Number(product.id),
+            product.productName,
+            Number(product.price),
+            Number(product.stock),
+            product.unitSingular,
+            product.unitPlural
+        );
+    }
+
     function handleProductClick(id, name, price, stock, singularUnit, pluralUnit) {
         if (stock <= 0) {
             playChime('warn');
@@ -1423,8 +1442,8 @@
                 <div class="pos-cart-item">
                     <div class="pos-cart-item-info">
                         <div>
-                            <div class="pos-cart-item-name">${item.name}</div>
-                            <span class="pos-cart-item-rate">₦${item.price.toLocaleString(undefined, {minimumFractionDigits: 2})} / ${item.singularUnit}</span>
+                            <div class="pos-cart-item-name">${escapePosText(item.name)}</div>
+                            <span class="pos-cart-item-rate">₦${item.price.toLocaleString(undefined, {minimumFractionDigits: 2})} / ${escapePosText(item.singularUnit)}</span>
                         </div>
                         <div class="pos-cart-item-subtotal">₦${lineTotal.toLocaleString(undefined, {minimumFractionDigits: 2})}</div>
                     </div>
@@ -1705,7 +1724,7 @@
             const line = item.price * item.qty;
             itemsHtml += `
             <tr>
-                <td>${item.name}</td>
+                <td>${escapePosText(item.name)}</td>
                 <td class="text-center">${item.qty}</td>
                 <td class="text-end">₦${line.toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
             </tr>`;
