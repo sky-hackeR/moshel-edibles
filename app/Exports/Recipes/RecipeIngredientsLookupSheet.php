@@ -18,7 +18,7 @@ class RecipeIngredientsLookupSheet implements WithTitle, WithStyles
     public function styles(Worksheet $sheet)
     {
         ExcelStyleHelper::setTabColor($sheet, ExcelStyleHelper::TAB_REFERENCE);
-        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE INGREDIENTS REFERENCE', 'Copy exact ingredient names into Data Entry');
+        ExcelStyleHelper::applyTitleBanner($sheet, 'A1:E1', 'MOSHEL ERP — ACTIVE INGREDIENTS REFERENCE', 'Recipes may use only these approved ingredients');
 
         $headers = [
             'Ref',

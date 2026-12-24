@@ -6,162 +6,121 @@ use App\Models\Ingredient;
 use App\Models\Product;
 use App\Models\Recipe;
 use App\Models\RecipeItem;
-use App\Models\Unit;
+use App\Services\Excel\RecipeWorkbookValidator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Maatwebsite\Excel\Concerns\ToCollection;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\WithValidation;
+use Illuminate\Validation\ValidationException;
 
-class RecipeDataSheetImport implements ToCollection, WithHeadingRow, WithValidation
+class RecipeDataSheetImport
 {
-    public int $recipesConfigured = 0;
+    public int $recipesCreated = 0;
+    public int $recipesUpdated = 0;
+    public int $recipesRestored = 0;
+    public int $recipesUnchanged = 0;
     public int $itemsConfigured = 0;
-    public array $errorsList = [];
 
-    public function rules(): array
+    public function apply(Collection $rows): void
     {
-        return [
-            '*.product_name_or_id'    => 'required',
-            '*.recipe_name'           => 'required',
-            '*.ingredient_name_or_id' => 'required',
-            '*.unit_symbol'           => 'required',
-            '*.quantity'              => 'required|numeric|min:0.0001',
-        ];
-    }
+        $inspection = app(RecipeWorkbookValidator::class)->inspect($rows->values());
 
-    public function collection(Collection $rows)
-    {
-        $productsByName = Product::all()->keyBy(function ($p) {
-            return strtolower(trim($p->name));
-        });
-        $productsById = Product::all()->keyBy('id');
-
-        $ingredientsByName = Ingredient::all()->keyBy(function ($i) {
-            return strtolower(trim($i->name));
-        });
-        $ingredientsById = Ingredient::all()->keyBy('id');
-
-        $unitsBySymbol = Unit::all()->keyBy(function ($u) {
-            return strtolower(trim($u->symbol));
-        });
-
-        // Group rows by Product
-        $grouped = [];
-
-        foreach ($rows as $index => $row) {
-            $rowNum = $index + 2;
-
-            $productKey = trim($row['product_name_or_id'] ?? '');
-            if (empty($productKey) || empty($row['ingredient_name_or_id'])) {
-                continue;
-            }
-
-            // Skip sample placeholder if unchanged
-            if ($productKey === 'Family Loaf 800g' && trim($row['recipe_notes'] ?? '') === 'Base flour per loaf') {
-                continue;
-            }
-
-            // Find Product
-            $product = null;
-            if (is_numeric($productKey)) {
-                $product = $productsById->get((int) $productKey);
-            }
-            if (!$product) {
-                $product = $productsByName->get(strtolower($productKey));
-            }
-
-            if (!$product) {
-                $this->errorsList[] = "Row {$rowNum}: Product '{$productKey}' not found in database.";
-                continue;
-            }
-
-            // Find Ingredient
-            $ingKey = trim($row['ingredient_name_or_id']);
-            $ingredient = null;
-            if (is_numeric($ingKey)) {
-                $ingredient = $ingredientsById->get((int) $ingKey);
-            }
-            if (!$ingredient) {
-                $ingredient = $ingredientsByName->get(strtolower($ingKey));
-            }
-
-            if (!$ingredient) {
-                $this->errorsList[] = "Row {$rowNum}: Ingredient '{$ingKey}' not found in database.";
-                continue;
-            }
-
-            // Find Unit
-            $unitSymbolKey = strtolower(trim($row['unit_symbol']));
-            $unit = $unitsBySymbol->get($unitSymbolKey);
-
-            if (!$unit) {
-                $this->errorsList[] = "Row {$rowNum}: Unit symbol '{$row['unit_symbol']}' not recognized.";
-                continue;
-            }
-
-            $dbNote = trim((string)($product->recipe->note ?? ''));
-
-            if (!isset($grouped[$product->id])) {
-                $grouped[$product->id] = [
-                    'product'     => $product,
-                    'recipe_name' => trim($row['recipe_name'] ?? ($product->name . ' Recipe')),
-                    'notes'       => trim($row['recipe_notes'] ?? ''),
-                    'items'       => [],
-                ];
-            } else {
-                $incomingNote = trim($row['recipe_notes'] ?? '');
-                if (!empty($incomingNote) && $incomingNote !== $dbNote) {
-                    $grouped[$product->id]['notes'] = $incomingNote;
-                }
-
-                $incomingName = trim($row['recipe_name'] ?? '');
-                if (!empty($incomingName)) {
-                    $grouped[$product->id]['recipe_name'] = $incomingName;
-                }
-            }
-
-            $grouped[$product->id]['items'][] = [
-                'ingredient' => $ingredient,
-                'unit'       => $unit,
-                'quantity'   => (float) $row['quantity'],
-            ];
+        // Validate every formula before changing a single one. This prevents a
+        // valid first recipe being committed beside a later invalid group.
+        if ($inspection['has_errors']) {
+            throw ValidationException::withMessages([
+                'recipe_workbook' => array_slice($inspection['errors'], 0, 12),
+            ]);
         }
 
-        DB::transaction(function () use ($grouped) {
-            foreach ($grouped as $productId => $group) {
-                if (empty($group['items'])) {
+        DB::transaction(function () use ($inspection) {
+            foreach ($inspection['groups'] as $group) {
+                if ($group['operation'] === 'unchanged') {
+                    $this->recipesUnchanged++;
                     continue;
                 }
 
-                $recipe = Recipe::updateOrCreate(
-                    ['product_id' => $productId],
-                    [
-                        'name'      => $group['recipe_name'],
-                        'note'      => $group['notes'],
+                $product = Product::query()
+                    ->whereKey($group['product']->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $recipe = Recipe::withTrashed()
+                    ->where('product_id', $product->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $this->assertRecipeStateStillMatchesAction($group['action'], $recipe, $product->name);
+
+                if ($group['operation'] === 'create') {
+                    $recipe = Recipe::create([
+                        'product_id' => $product->id,
+                        'name' => $group['recipe_name'],
+                        'note' => $group['note'],
                         'is_active' => true,
-                    ]
-                );
-
-                // Clear previous recipe items to overwrite with new formula
-                RecipeItem::where('recipe_id', $recipe->id)->delete();
-
-                foreach ($group['items'] as $item) {
-                    $baseQuantity = $item['unit']->toBase($item['quantity']);
-
-                    RecipeItem::create([
-                        'recipe_id'     => $recipe->id,
-                        'ingredient_id' => $item['ingredient']->id,
-                        'unit_id'       => $item['unit']->id,
-                        'quantity'      => $item['quantity'],
-                        'base_quantity' => $baseQuantity,
                     ]);
+                    $this->recipesCreated++;
+                } else {
+                    if ($group['operation'] === 'restore') {
+                        $recipe->restore();
+                        $this->recipesRestored++;
+                    } else {
+                        $this->recipesUpdated++;
+                    }
 
-                    $this->itemsConfigured++;
+                    $recipe->update([
+                        'name' => $group['recipe_name'],
+                        'note' => $group['note'],
+                        'is_active' => true,
+                    ]);
+                    $recipe->items()->delete();
                 }
 
-                $this->recipesConfigured++;
+                $ingredientIds = collect($group['line_items'])->pluck('ingredient.id')->all();
+                $activeIngredientCount = Ingredient::query()
+                    ->whereIn('id', $ingredientIds)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->count();
+                if ($activeIngredientCount !== count($ingredientIds)) {
+                    throw ValidationException::withMessages([
+                        'recipe_workbook' => ['An ingredient changed while this workbook was being committed. Re-upload the workbook and review the preview again.'],
+                    ]);
+                }
+
+                foreach ($group['line_items'] as $line) {
+                    RecipeItem::create([
+                        'recipe_id' => $recipe->id,
+                        'ingredient_id' => $line['ingredient']->id,
+                        'unit_id' => $line['unit']->id,
+                        'quantity' => $line['quantity'],
+                        'base_quantity' => $line['base_quantity'],
+                    ]);
+                    $this->itemsConfigured++;
+                }
             }
         });
+    }
+
+    // Retained for callers that still provide a parsed legacy Data Entry sheet.
+    public function collection(Collection $rows): void
+    {
+        $this->apply($rows);
+    }
+
+    private function assertRecipeStateStillMatchesAction(string $action, ?Recipe $recipe, string $productName): void
+    {
+        $isActive = $recipe && !$recipe->trashed();
+        $isArchived = $recipe && $recipe->trashed();
+
+        $valid = match ($action) {
+            'NEW' => !$recipe,
+            'UPDATE', 'KEEP' => $isActive,
+            'RESTORE' => $isArchived,
+            default => false,
+        };
+
+        if (!$valid) {
+            throw ValidationException::withMessages([
+                'recipe_workbook' => ["The recipe state for {$productName} changed after preview. Re-upload the workbook and review the latest formula before committing."],
+            ]);
+        }
     }
 }

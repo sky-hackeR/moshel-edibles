@@ -2,10 +2,9 @@
 
 namespace App\Imports\Recipes;
 
-use Maatwebsite\Excel\Concerns\WithMultipleSheets;
-use Maatwebsite\Excel\Concerns\SkipsUnknownSheets;
+use App\Services\Excel\RecipeWorkbookReader;
 
-class RecipeWorkbookImport implements WithMultipleSheets, SkipsUnknownSheets
+class RecipeWorkbookImport
 {
     protected RecipeDataSheetImport $dataSheetImport;
 
@@ -14,18 +13,10 @@ class RecipeWorkbookImport implements WithMultipleSheets, SkipsUnknownSheets
         $this->dataSheetImport = new RecipeDataSheetImport();
     }
 
-    public function sheets(): array
+    public function importFile(string $filePath): void
     {
-        return [
-            'Data Entry' => $this->dataSheetImport,
-            'Sheet1'     => $this->dataSheetImport,
-            'Worksheet'  => $this->dataSheetImport,
-        ];
-    }
-
-    public function onUnknownSheet($sheetName)
-    {
-        // Silently skip Instructions, References, etc.
+        $rows = app(RecipeWorkbookReader::class)->read($filePath);
+        $this->dataSheetImport->apply(collect($rows));
     }
 
     public function getDataSheetImport(): RecipeDataSheetImport
